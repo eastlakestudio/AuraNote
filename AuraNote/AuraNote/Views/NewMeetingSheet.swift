@@ -1,6 +1,6 @@
+import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
-import AppKit
 
 struct NewMeetingSheet: View {
     @Bindable var viewModel: RecordingViewModel
@@ -10,471 +10,561 @@ struct NewMeetingSheet: View {
     @State private var locationSuggestions: [String] = []
     @State private var showLocationSuggestions = false
     @State private var attendees: [String] = []
+    @State private var directoryNames: Set<String> = []
     @State private var recentMeetings: [Meeting] = []
-    @State private var tempSelectedAudioURL: URL? = nil
-    @State private var originalAudioFileName: String = ""
-    @State private var showDatePickerPopover = false
-
+    @State private var didLoadForm = false
+    @State private var detailsExpanded = false
     @State private var showMultiSelectPopover = false
     @State private var showHotwordPicker = false
+    @State private var showFilePicker = false
+    @State private var selectedAudio: URL?
+    @State private var suggestedFileTitle: String?
+    @State private var importedDate: Date?
+    @State private var isReadingDate = false
+    @State private var dateEdited = false
+    private var quota: StoreKitQuotaManager { viewModel.cloudQuota }
+    @State private var localAvailability: Bool?
+    @State private var isSubmitting = false
+    @State private var showQuotaStore = false
+    @State private var showCloudConsent = false
+    @State private var consentProvider: OfficialCloudProvider?
 
-    /// 根据分类 ID 查找显示名称
-    private func hotwordCategoryName(for id: String) -> String {
-        if id == "__custom__" { return "自定义热词" }
-        return HotwordPresetsManager.shared.categories.first(where: { $0.id == id })?.name ?? id
+    private var isEnglish: Bool { usesEnglishInterface(SettingsManager.shared.langSetting) }
+    private var busy: Bool { isSubmitting || viewModel.isStartingRecording }
+    private var engine: TranscriptionEngineType { viewModel.formTranscriptionEngine }
+    private var engineUnavailableReason: String? {
+        viewModel.recordingEngineUnavailableReason(engine, localAvailability: localAvailability)
     }
-
-    private var formattedFormDate: String {
+    private var effectiveDate: Date { dateEdited ? viewModel.formCreatedAt : (importedDate ?? viewModel.formCreatedAt) }
+    private var effectiveTitle: String { viewModel.formTitle.isEmpty ? (suggestedFileTitle ?? "") : viewModel.formTitle }
+    private var dateSummary: String {
         let formatter = DateFormatter()
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return formatter.string(from: viewModel.formCreatedAt)
+        formatter.locale = Locale(identifier: isEnglish ? "en" : "zh_CN")
+        formatter.doesRelativeDateFormatting = true
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return formatter.string(from: effectiveDate)
+    }
+    private var visibleAttendees: [String] {
+        MeetingRosterSelection.visible(attendees, contactNames: directoryNames, manualAliases: [])
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(loc("new_meeting"))
-                    .font(.headline)
+                Text(isEnglish ? "Transcription" : "语音转写")
+                    .font(.title2.weight(.semibold))
                 Spacer()
-            }
-            .padding()
-
-            Divider()
-
-            VStack(alignment: .leading, spacing: 16) {
-                // 1. 会议语言 与 会议主题 (共用一行)
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(loc("meeting_language"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        
-                        HStack(spacing: 12) {
-                            Button {
-                                viewModel.formSpeechLang = "zh"
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: viewModel.formSpeechLang == "zh" ? "largecircle.fill.circle" : "circle")
-                                        .foregroundStyle(viewModel.formSpeechLang == "zh" ? .purple : .secondary)
-                                    Text(loc("chinese"))
-                                        .font(.subheadline)
-                                }
-                                .frame(width: 100, alignment: .leading)
-                            }
-                            .buttonStyle(.plain)
-                            .contentShape(Rectangle())
-                            
-                            Button {
-                                viewModel.formSpeechLang = "en"
-                            } label: {
-                                HStack(spacing: 6) {
-                                    Image(systemName: viewModel.formSpeechLang == "en" ? "largecircle.fill.circle" : "circle")
-                                        .foregroundStyle(viewModel.formSpeechLang == "en" ? .purple : .secondary)
-                                    Text("English")
-                                        .font(.subheadline)
-                                }
-                                .frame(width: 100, alignment: .leading)
-                            }
-                            .buttonStyle(.plain)
-                            .contentShape(Rectangle())
-                        }
-                    }
-                    .frame(maxWidth: 220, alignment: .leading)
-                    
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(loc("meeting_topic"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        
-                        TextField(loc("enter_topic"), text: $viewModel.formTitle)
-                            .textFieldStyle(.plain)
-                            .padding(10)
-                            .background(.quaternary.opacity(0.5))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
+                Button { dismiss() } label: {
+                    Label(loc("cancel"), systemImage: "xmark")
+                        .labelStyle(.iconOnly)
+                        .padding(3)
                 }
-
-                // 2. 开始时间 与 会议地点 (共用一行)
-                HStack(alignment: .top, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(loc("start_time"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        
-                        Button {
-                            showDatePickerPopover = true
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "calendar")
-                                    .foregroundStyle(.purple)
-                                    .font(.subheadline)
-                                Text(formattedFormDate)
-                                    .font(.subheadline)
-                            }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 8)
-                            .background(.quaternary.opacity(0.5))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                        }
-                        .buttonStyle(.plain)
-                        .popover(isPresented: $showDatePickerPopover) {
-                            DatePicker("", selection: $viewModel.formCreatedAt, displayedComponents: [.date, .hourAndMinute])
-                                .datePickerStyle(.graphical)
-                                .labelsHidden()
-                                .padding(12)
-                        }
-                    }
-                    .frame(maxWidth: 220)
-
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(loc("meeting_location"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        
-                        TextField(loc("enter_location"), text: $viewModel.formLocation)
-                            .textFieldStyle(.plain)
-                            .padding(10)
-                            .background(.quaternary.opacity(0.5))
-                            .clipShape(RoundedRectangle(cornerRadius: 8))
-                            .onChange(of: viewModel.formLocation) { _, _ in
-                                showLocationSuggestions = !viewModel.formLocation.isEmpty
-                            }
-                            .onSubmit { showLocationSuggestions = false }
-                    }
-                }
-
-                if showLocationSuggestions && !viewModel.formLocation.isEmpty {
-                    let filtered = locationSuggestions.filter {
-                        $0.lowercased().contains(viewModel.formLocation.lowercased())
-                    }
-                    if !filtered.isEmpty {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 8) {
-                                ForEach(filtered.prefix(8), id: \.self) { suggestion in
-                                    Button {
-                                        viewModel.formLocation = suggestion
-                                        showLocationSuggestions = false
-                                    } label: {
-                                        Text(suggestion)
-                                            .font(.caption)
-                                            .padding(.horizontal, 10)
-                                            .padding(.vertical, 4)
-                                            .background(.quaternary.opacity(0.5))
-                                            .clipShape(Capsule())
-                                    }
-                                    .buttonStyle(.plain)
-            }
-        }
-        .frame(minWidth: 440, idealWidth: 480)
-        .background(.regularMaterial)
-    }
-                    }
-                }
-
-                // 3. 参会人（从全局人员库多选）
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(loc("attendees"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-
-                    if !attendees.isEmpty {
-                        FlowLayout(spacing: 6) {
-                            ForEach(attendees, id: \.self) { person in
-                                HStack(spacing: 4) {
-                                    Text(person).font(.caption)
-                                    Button {
-                                        attendees.removeAll { $0 == person }
-                                    } label: {
-                                        Image(systemName: "xmark.circle.fill").font(.caption2)
-                                    }.buttonStyle(.plain)
-                                }
-                                .padding(.horizontal, 8).padding(.vertical, 4)
-                                .background(.purple.opacity(0.1)).clipShape(Capsule())
-                            }
-                        }
-                    }
-
-                    Button {
-                        showMultiSelectPopover = true
-                    } label: {
-                        HStack {
-                            Image(systemName: "person.3.sequence").font(.caption)
-                            Text(loc("select_from_personnel"))
-                                .font(.subheadline)
-                            Spacer()
-                        }
-                        .padding(10)
-                        .background(.quaternary.opacity(0.5))
-                        .clipShape(RoundedRectangle(cornerRadius: 8))
-                    }
-                    .buttonStyle(.plain)
-                    .popover(isPresented: $showMultiSelectPopover) {
-                        MultiSelectContactPicker(
-                            selectedNames: Set(attendees),
-                            onConfirm: { names in
-                                attendees = Array(names)
-                                showMultiSelectPopover = false
-                            }
-                        )
-                    }
-                }
-
-                  // 3.5 行业词库
-                  VStack(alignment: .leading, spacing: 6) {
-                      Text("行业词库")
-                          .font(.caption)
-                          .foregroundStyle(.secondary)
-
-                      HStack(spacing: 8) {
-                          if viewModel.formHotwordCategories.isEmpty {
-                              Text("未选择")
-                                  .font(.subheadline)
-                                  .foregroundStyle(.secondary)
-                          } else {
-                              ScrollView(.horizontal, showsIndicators: false) {
-                                  HStack(spacing: 6) {
-                                      ForEach(Array(viewModel.formHotwordCategories).sorted(), id: \.self) { catId in
-                                          HStack(spacing: 4) {
-                                              Text(hotwordCategoryName(for: catId)).font(.caption)
-                                              Button {
-                                                  viewModel.formHotwordCategories.remove(catId)
-                                              } label: {
-                                                  Image(systemName: "xmark.circle.fill").font(.caption2)
-                                              }.buttonStyle(.plain)
-                                          }
-                                          .padding(.horizontal, 8).padding(.vertical, 4)
-                                          .background(.purple.opacity(0.1)).clipShape(Capsule())
-                                      }
-                                  }
-                              }
-                          }
-
-                          Spacer()
-
-                          Button {
-                              showHotwordPicker = true
-                          } label: {
-                              HStack(spacing: 4) {
-                                  Image(systemName: "book.pages").font(.caption)
-                                  Text("选择词库")
-                                      .font(.subheadline)
-                              }
-                              .padding(.horizontal, 10)
-                              .padding(.vertical, 6)
-                              .background(.quaternary.opacity(0.5))
-                              .clipShape(RoundedRectangle(cornerRadius: 6))
-                          }
-                          .buttonStyle(.plain)
-                          .popover(isPresented: $showHotwordPicker) {
-                              HotwordPresetPickerSheet(
-                                  selectedIds: $viewModel.formHotwordCategories,
-                                  onDismiss: { showHotwordPicker = false }
-                              )
-                          }
-                      }
-                  }
-
-                  // 4. 音频来源
-                  VStack(alignment: .leading, spacing: 6) {
-                      Text(loc("audio_source"))
-                          .font(.caption)
-                          .foregroundStyle(.secondary)
-                      
-                      HStack(alignment: .center, spacing: 16) {
-                          HStack(spacing: 12) {
-                              // 实时录音 RadioButton
-                              Button {
-                                  viewModel.recordingMode = .liveRecording
-                              } label: {
-                                  HStack(spacing: 6) {
-                                      Image(systemName: viewModel.recordingMode == .liveRecording ? "largecircle.fill.circle" : "circle")
-                                          .foregroundStyle(viewModel.recordingMode == .liveRecording ? .purple : .secondary)
-                                      Text(loc("live_recording"))
-                                          .font(.subheadline)
-                                  }
-                                  .frame(width: 100, alignment: .leading)
-                              }
-                              .buttonStyle(.plain)
-                              .contentShape(Rectangle())
-
-                              // 音频文件 RadioButton
-                              Button {
-                                  viewModel.recordingMode = .importFile
-                              } label: {
-                                  HStack(spacing: 6) {
-                                      Image(systemName: viewModel.recordingMode == .importFile ? "largecircle.fill.circle" : "circle")
-                                          .foregroundStyle(viewModel.recordingMode == .importFile ? .purple : .secondary)
-                                      Text(loc("audio_file"))
-                                          .font(.subheadline)
-                                  }
-                                  .frame(width: 100, alignment: .leading)
-                              }
-                              .buttonStyle(.plain)
-                              .contentShape(Rectangle())
-                          }
-                          .frame(maxWidth: 220, alignment: .leading)
-                          
-                          // 文件选择区始终占位，切换模式时不改变高度
-                          HStack(spacing: 8) {
-                              Text(originalAudioFileName.isEmpty ? loc("no_audio_selected") : originalAudioFileName)
-                                  .font(.subheadline)
-                                  .foregroundStyle(originalAudioFileName.isEmpty ? .secondary : .primary)
-                                  .lineLimit(1)
-                                  .padding(.horizontal, 10)
-                                  .padding(.vertical, 6)
-                                  .frame(maxWidth: .infinity, alignment: .leading)
-                                  .background(.quaternary.opacity(0.4))
-                                  .clipShape(RoundedRectangle(cornerRadius: 6))
-                              
-                              Button {
-                                  selectAudioFile()
-                              } label: {
-                                  Image(systemName: "folder.badge.plus")
-                                      .font(.title3)
-                                      .foregroundStyle(.purple)
-                                      .padding(6)
-                                      .background(.purple.opacity(0.1))
-                                      .clipShape(RoundedRectangle(cornerRadius: 6))
-                              }
-                              .buttonStyle(.plain)
-                              .help(loc("select_audio_file"))
-                          }
-                          .opacity(viewModel.recordingMode == .importFile ? 1 : 0)
-                          .disabled(viewModel.recordingMode != .importFile)
-                      }
-                      
-                  }
-
-                // 5. 延续历史会议
-                HStack(spacing: 16) {
-                    Toggle(loc("extend_meeting"), isOn: $viewModel.shouldExtendLastMeeting)
-                        .font(.subheadline)
-                        .frame(maxWidth: 220, alignment: .leading)
-
-                    if viewModel.shouldExtendLastMeeting && !recentMeetings.isEmpty {
-                        Picker("", selection: $viewModel.selectedParentMeetingId) {
-                            ForEach(recentMeetings, id: \.id) { meeting in
-                                Text(meetingPickerTitle(for: meeting)).tag(String?.some(meeting.id))
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .labelsHidden()
-                        .frame(maxWidth: .infinity)
-                    }
-                }
-            }
-            .padding()
-
-            Divider()
-
-            HStack(spacing: 12) {
-                Button(loc("cancel")) {
-                    dismiss()
-                }
+                .buttonStyle(.borderless)
+                .foregroundStyle(.secondary)
+                .help(loc("cancel"))
                 .keyboardShortcut(.cancelAction)
-                .controlSize(.large)
+            }
+            .padding(.bottom, 20)
 
-                Spacer()
-
-                Button {
-                    viewModel.formAttendees = attendees.joined(separator: " ")
-                    if viewModel.recordingMode == .liveRecording {
-                        Task {
-                            await viewModel.startRecording()
-                        }
-                    } else {
-                        if let tempURL = tempSelectedAudioURL {
-                            Task {
-                                await viewModel.importAudioFile(
-                                    from: tempURL,
-                                    title: viewModel.formTitle.isEmpty ? nil : viewModel.formTitle,
-                                    location: viewModel.formLocation.isEmpty ? nil : viewModel.formLocation
-                                )
-                                try? FileManager.default.removeItem(at: tempURL)
-                                tempSelectedAudioURL = nil
-                                await MainActor.run {
-                                    dismiss()
-                                }
-                            }
-                        }
-                    }
-                } label: {
-                    Label(loc("start"), systemImage: "play.fill")
+            engineSection
+            Divider().padding(.top, 16)
+            disclosureRow
+            if detailsExpanded {
+                ScrollView {
+                    meetingFields.padding(.bottom, 8)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .tint(.purple)
-                .disabled(viewModel.recordingMode == .importFile && tempSelectedAudioURL == nil)
+                .frame(height: 210)
             }
-            .padding(.horizontal)
-            .padding(.vertical, 12)
+            if let selectedAudio {
+                selectedFileRow(selectedAudio)
+                    .padding(.top, 8)
+            }
+            footer.padding(.top, 12)
         }
-        .frame(minWidth: 440, idealWidth: 480)
-        .onAppear {
-            locationSuggestions = databaseManager.fetchDistinctLocations(excludeExternal: loc("external_import"))
-            if !viewModel.formAttendees.isEmpty {
-                attendees = viewModel.formAttendees
-                    .split(separator: " ")
-                    .map(String.init)
-                    .filter { !$0.isEmpty }
+        .padding(20)
+        .frame(width: 464)
+        .disabled(busy)
+        .interactiveDismissDisabled(busy)
+        .fileImporter(isPresented: $showFilePicker,
+                      allowedContentTypes: RecordingViewModel.importableAudioExtensions.compactMap { UTType(filenameExtension: $0) },
+                      onCompletion: handleFileSelection)
+        .task { await quota.refreshQuota() }
+        .task(id: viewModel.formSpeechLocale) {
+            localAvailability = nil
+            let available = await AppleSpeechService.shared.canTranscribeOnDevice(localeIdentifier: viewModel.formSpeechLocale)
+            guard !Task.isCancelled else { return }
+            localAvailability = available
+        }
+        .task(id: selectedAudio) {
+            guard let url = selectedAudio, !dateEdited else { return }
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            let date = await viewModel.extractAudioRecordingDate(from: url)
+            guard !Task.isCancelled, selectedAudio == url else { return }
+            importedDate = date
+            isReadingDate = false
+        }
+        .sheet(isPresented: $showQuotaStore) {
+            CloudQuotaStoreSheet()
+        }
+        .sheet(isPresented: $showCloudConsent) {
+            if let provider = consentProvider {
+                OfficialCloudPrivacyConsentSheet(
+                    requestedProvider: provider,
+                    onApprove: { submit(engine: .officialCloud) },
+                    onUseLocal: {
+                        viewModel.formTranscriptionEngine = .localFunASR
+                        submit(engine: .localFunASR)
+                    }
+                )
             }
+        }
+        .alert(loc("error"), isPresented: Binding(
+            get: { viewModel.errorAlert != nil },
+            set: { if !$0 { viewModel.errorAlert = nil } }
+        )) {
+            Button(loc("confirm"), role: .cancel) {}
+        } message: {
+            Text(viewModel.errorAlert ?? "")
+        }
+        .onAppear {
+            guard !didLoadForm else { return }
+            didLoadForm = true
+            directoryNames = Set(databaseManager.fetchAllContacts().map(\.name))
+            locationSuggestions = databaseManager.fetchDistinctLocations(excludeExternal: loc("external_import"))
+            attendees = MeetingAttendees.names(in: viewModel.formAttendees)
             recentMeetings = databaseManager.fetchAllMeetings()
             if viewModel.selectedParentMeetingId == nil {
                 viewModel.selectedParentMeetingId = recentMeetings.first?.id
             }
         }
-        .onDisappear {
-            viewModel.formAttendees = attendees.joined(separator: " ")
-            if let tempURL = tempSelectedAudioURL {
-                try? FileManager.default.removeItem(at: tempURL)
+    }
+
+    private var engineSection: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            field(isEnglish ? "Engine" : "转写引擎") {
+                TranscriptionPopUp(
+                    label: loc("recording_session_engine"),
+                    identifier: "transcription-sheet-engine",
+                    items: TranscriptionEngineType.allCases.map {
+                        .init(id: $0.rawValue, title: engineLabel($0), symbol: $0 == .officialCloud ? "cloud" : $0.systemIcon)
+                    },
+                    selectedID: Binding(get: { engine.rawValue }, set: {
+                        if let selected = TranscriptionEngineType(rawValue: $0) { viewModel.formTranscriptionEngine = selected }
+                    })
+                )
+            }
+            if engine == .localFunASR {
+                let languageLabel = isEnglish ? "Language" : "识别语言"
+                field(languageLabel) {
+                    TranscriptionPopUp(
+                        label: languageLabel,
+                        identifier: "transcription-sheet-language",
+                        items: AppleSpeechService.supportedLocales.map {
+                            .init(id: $0.id, title: isEnglish ? $0.englishName : $0.name, symbol: "globe")
+                        },
+                        selectedID: $viewModel.formSpeechLocale
+                    )
+                }
+            }
+            if engine == .officialCloud {
+                quotaRow
+            } else if let engineUnavailableReason {
+                Text(engineUnavailableReason)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.leading, 96)
             }
         }
     }
 
-    private func meetingPickerTitle(for meeting: Meeting) -> String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MM-dd HH:mm"
-        let start = formatter.string(from: meeting.createdAt)
-        return "\(meeting.title) (\(start))"
+    private func engineLabel(_ option: TranscriptionEngineType) -> String {
+        guard option == .officialCloud else { return option.displayName }
+        let provider = AuraNoteRegionRouter.shared.activeOfficialProvider.shortName(isEnglish: isEnglish)
+        return isEnglish ? "High-Accuracy Cloud (\(provider))" : "云端高精服务（\(provider)）"
     }
 
-    private func selectAudioFile() {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = false
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowedContentTypes = [UTType.audio]
-        
-        let response = panel.runModal()
-        if response == .OK, let url = panel.url {
-            let gained = url.startAccessingSecurityScopedResource()
-            defer {
-                if gained {
-                    url.stopAccessingSecurityScopedResource()
+    private var quotaRow: some View {
+        HStack(spacing: 8) {
+            if !quota.isRefreshingQuota && (!quota.hasQuotaSnapshot || quota.lastErrorMessage != nil) {
+                Button(isEnglish ? "Retry" : "重试") {
+                    Task { await quota.refreshQuota(refreshAppTransaction: true) }
+                }
+                .buttonStyle(.link)
+                .help(quota.lastErrorMessage ?? (isEnglish ? "Refresh balance" : "刷新余额"))
+            }
+            Button { showQuotaStore = true } label: {
+                HStack(spacing: 6) {
+                    if quota.hasQuotaSnapshot {
+                        Text(isEnglish ? "Available time" : "可用时长")
+                        Text(quota.snapshot.formattedHMS).monospacedDigit()
+                    } else if quota.isRefreshingQuota {
+                        Text(isEnglish ? "Checking balance…" : "正在查询余额…")
+                    } else {
+                        Text(isEnglish ? "View available time" : "查看可用时长")
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.caption2.weight(.medium))
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .foregroundStyle(.secondary)
+            .accessibilityIdentifier("transcription-sheet-time-store")
+            .help(isEnglish ? "Open cloud transcription time store" : "查看或购买云端转写时长")
+        }
+        .font(.callout)
+        .padding(.leading, 96)
+    }
+
+    private var disclosureRow: some View {
+        Button {
+            detailsExpanded.toggle()
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "chevron.right")
+                    .font(.caption.weight(.semibold))
+                    .rotationEffect(.degrees(detailsExpanded ? 90 : 0))
+                    .foregroundStyle(.secondary)
+                Text(loc("meeting_info")).fontWeight(.medium)
+                Spacer()
+                Text(dateSummary)
+                    .font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 12)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(detailsExpanded ? (isEnglish ? "Expanded" : "已展开") : (isEnglish ? "Collapsed" : "已收起"))
+    }
+
+    private func field<Content: View>(_ title: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text(title)
+                .foregroundStyle(.secondary)
+                .frame(width: 84, alignment: .leading)
+            content()
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var meetingFields: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            field(loc("meeting_topic")) {
+                TextField(loc("enter_topic"), text: Binding(
+                    get: { effectiveTitle },
+                    set: { value in
+                        suggestedFileTitle = nil
+                        viewModel.formTitle = value
+                    }
+                ))
+            }
+            field(loc("start_time")) {
+                DatePicker(loc("start_time"), selection: Binding(
+                    get: { effectiveDate },
+                    set: { date in
+                        dateEdited = true
+                        isReadingDate = false
+                        viewModel.formCreatedAt = date
+                    }
+                ), displayedComponents: [.date, .hourAndMinute])
+                .labelsHidden()
+            }
+            field(loc("meeting_location")) {
+                VStack(alignment: .leading, spacing: 6) {
+                    TextField(loc("enter_location"), text: Binding(
+                        get: { viewModel.formLocation },
+                        set: { value in
+                            viewModel.formLocation = value
+                            showLocationSuggestions = !value.isEmpty
+                        }
+                    ))
+                    .onSubmit { showLocationSuggestions = false }
+                    let matches = locationSuggestions.filter { $0.localizedCaseInsensitiveContains(viewModel.formLocation) }
+                    if showLocationSuggestions && !matches.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 6) {
+                                ForEach(matches.prefix(8), id: \.self) { suggestion in
+                                    Button(suggestion) {
+                                        viewModel.formLocation = suggestion
+                                        showLocationSuggestions = false
+                                    }
+                                }
+                            }
+                        }
+                        .controlSize(.small)
+                    }
                 }
             }
-            
-            let tempDir = FileManager.default.temporaryDirectory
-            let tempURL = tempDir.appendingPathComponent("temp_import_\(UUID().uuidString).\(url.pathExtension)")
-            try? FileManager.default.removeItem(at: tempURL)
-            do {
-                try FileManager.default.copyItem(at: url, to: tempURL)
-                tempSelectedAudioURL = tempURL
-                originalAudioFileName = url.lastPathComponent
-                // 从音频元数据提取真实录制时间，立即覆盖表单日期选择器
-                viewModel.updateFormDateFromAudioFile(at: tempURL)
-                // 当会议主题为空时，自动用音频文件名 + 当前日期时间填充
-                if viewModel.formTitle.isEmpty {
-                    let baseName = url.deletingPathExtension().lastPathComponent
-                    let formatter = DateFormatter()
-                    formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-                    viewModel.formTitle = "\(baseName) \(formatter.string(from: Date()))"
+            field(loc("attendees")) {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !visibleAttendees.isEmpty {
+                        FlowLayout(spacing: 6) {
+                            ForEach(visibleAttendees, id: \.self) { person in
+                                removableTag(person) { attendees.removeAll { $0 == person } }
+                            }
+                        }
+                    }
+                    Button(loc("select_from_personnel")) { showMultiSelectPopover = true }
+                        .popover(isPresented: $showMultiSelectPopover) {
+                            MultiSelectContactPicker(
+                                selectedNames: visibleAttendees,
+                                onConfirm: { initial, names in
+                                    directoryNames = Set(databaseManager.fetchAllContacts().map(\.name))
+                                    attendees = MeetingRosterSelection.applying(initial: initial, selection: names, to: attendees)
+                                    showMultiSelectPopover = false
+                                },
+                                onCancel: { showMultiSelectPopover = false }
+                            )
+                        }
                 }
-            } catch {
-                AppLog.error("Failed to copy audio file to temp directory: \(error.localizedDescription)")
+            }
+            field(isEnglish ? "Vocabulary" : "行业词库") {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !viewModel.formHotwordCategories.isEmpty {
+                        FlowLayout(spacing: 6) {
+                            ForEach(viewModel.formHotwordCategories.sorted(), id: \.self) { id in
+                                removableTag(hotwordCategoryName(for: id)) { viewModel.formHotwordCategories.remove(id) }
+                            }
+                        }
+                    }
+                    Button(isEnglish ? "Choose groups…" : "选择词库…") { showHotwordPicker = true }
+                        .popover(isPresented: $showHotwordPicker) {
+                            HotwordPresetPickerSheet(selectedIds: $viewModel.formHotwordCategories,
+                                                     onDismiss: { showHotwordPicker = false })
+                        }
+                }
+            }
+            field(isEnglish ? "Related meeting" : "关联会议") {
+                VStack(alignment: .leading, spacing: 6) {
+                    Toggle(loc("extend_meeting"), isOn: $viewModel.shouldExtendLastMeeting)
+                        .disabled(recentMeetings.isEmpty)
+                    if viewModel.shouldExtendLastMeeting && !recentMeetings.isEmpty {
+                        Picker(loc("extend_meeting"), selection: $viewModel.selectedParentMeetingId) {
+                            ForEach(recentMeetings, id: \.id) { meeting in
+                                Text("\(meeting.title) (\(meeting.createdAt.formatted(date: .numeric, time: .shortened)))")
+                                    .tag(String?.some(meeting.id))
+                            }
+                        }
+                        .labelsHidden()
+                    }
+                }
             }
         }
+    }
+
+    private func removableTag(_ name: String, remove: @escaping () -> Void) -> some View {
+        HStack(spacing: 4) {
+            Text(name).lineLimit(1)
+            Button(action: remove) {
+                Image(systemName: "xmark.circle.fill")
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(isEnglish ? "Remove \(name)" : "移除\(name)")
+        }
+        .font(.caption)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(.quaternary, in: Capsule())
+    }
+
+    private func hotwordCategoryName(for id: String) -> String {
+        if id == "__custom__" { return loc("global_custom_hotwords") }
+        return HotwordPresetsManager.shared.categories.first(where: { $0.id == id })?.displayName(inEnglish: isEnglish) ?? id
+    }
+
+    private func selectedFileRow(_ url: URL) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: "waveform").foregroundStyle(.secondary)
+            Text(url.lastPathComponent)
+                .lineLimit(1)
+                .truncationMode(.middle)
+                .help(url.lastPathComponent)
+            Spacer()
+            if isReadingDate {
+                ProgressView()
+                    .controlSize(.small)
+                    .accessibilityLabel(isEnglish ? "Reading recording date" : "正在读取录制时间")
+            }
+            Button {
+                chooseAudio(nil)
+            } label: {
+                Image(systemName: "xmark.circle.fill")
+            }
+            .buttonStyle(.borderless)
+            .help(isEnglish ? "Remove file" : "移除文件")
+            .accessibilityLabel(isEnglish ? "Remove file" : "移除文件")
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+    }
+
+    private var primaryActionTitle: String {
+        if isSubmitting { return loc("recording_starting") }
+        if selectedAudio == nil { return loc("start_recording_action") }
+        return isEnglish ? "Start Transcription" : "开始转写"
+    }
+
+    private var importButtonTitle: String {
+        if selectedAudio == nil { return isEnglish ? "Import Audio File…" : "导入音频文件…" }
+        return isEnglish ? "Choose Another File…" : "更换文件…"
+    }
+
+    private var footer: some View {
+        HStack(spacing: 12) {
+            Button {
+                submit(engine: engine)
+            } label: {
+                Label(primaryActionTitle, systemImage: selectedAudio == nil ? "mic.fill" : "waveform")
+                    .frame(maxWidth: .infinity, minHeight: 24)
+            }
+            .buttonStyle(.borderedProminent)
+            .tint(selectedAudio == nil ? .red : .accentColor)
+            .disabled(engineUnavailableReason != nil || isReadingDate)
+
+            Button {
+                showFilePicker = true
+            } label: {
+                Label(importButtonTitle, systemImage: "folder")
+                    .frame(maxWidth: .infinity, minHeight: 24)
+            }
+            .buttonStyle(.bordered)
+        }
+        .controlSize(.regular)
+    }
+
+    private func handleFileSelection(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url): chooseAudio(url)
+        case .failure(let error):
+            let failure = error as NSError
+            if failure.domain != NSCocoaErrorDomain || failure.code != NSUserCancelledError {
+                viewModel.errorAlert = error.localizedDescription
+            }
+        }
+    }
+
+    private func chooseAudio(_ url: URL?) {
+        guard url != selectedAudio else { return }
+        selectedAudio = url
+        suggestedFileTitle = url.map { url in
+            let formatter = DateFormatter()
+            formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
+            return "\(url.deletingPathExtension().lastPathComponent) \(formatter.string(from: Date()))"
+        }
+        importedDate = nil
+        isReadingDate = url != nil && !dateEdited
+        viewModel.recordingMode = url == nil ? .liveRecording : .importFile
+    }
+
+    private func submit(engine: TranscriptionEngineType) {
+        guard !busy, !isReadingDate else { return }
+        isSubmitting = true
+        let speechLocale = viewModel.formSpeechLocale
+        let source = selectedAudio
+        viewModel.formAttendees = MeetingAttendees.store(visibleAttendees)
+        Task {
+            defer { isSubmitting = false }
+            if let source {
+                let scoped = source.startAccessingSecurityScopedResource()
+                defer { if scoped { source.stopAccessingSecurityScopedResource() } }
+
+                let imported = await viewModel.importAudioFile(
+                    from: source,
+                    title: effectiveTitle.isEmpty ? nil : effectiveTitle,
+                    location: viewModel.formLocation.isEmpty ? nil : viewModel.formLocation,
+                    engine: engine,
+                    speechLocale: speechLocale,
+                    createdAt: effectiveDate,
+                    onConsentRequired: presentConsent
+                )
+                if imported { dismiss() }
+            } else if let provider = await viewModel.startRecording(engine: engine, speechLocale: speechLocale) {
+                presentConsent(for: provider)
+            }
+        }
+    }
+
+    private func presentConsent(for provider: OfficialCloudProvider) {
+        guard viewModel.showNewMeetingSheet else { return }
+        consentProvider = provider
+        showCloudConsent = true
+    }
+}
+
+/// Use the form column's proposed width for both native pop-up controls.
+private struct TranscriptionPopUp: NSViewRepresentable {
+    struct Item: Equatable {
+        let id: String
+        let title: String
+        let symbol: String
+    }
+
+    let label: String
+    let identifier: String
+    let items: [Item]
+    @Binding var selectedID: String
+    @Environment(\.isEnabled) private var isEnabled
+
+    init(label: String, identifier: String, items: [Item], selectedID: Binding<String>) {
+        self.label = label
+        self.identifier = identifier
+        self.items = items
+        self._selectedID = selectedID
+    }
+
+    final class Coordinator: NSObject {
+        var selection: Binding<String>
+        var items: [Item] = []
+
+        init(_ selection: Binding<String>) { self.selection = selection }
+
+        @objc func selectItem(_ sender: NSPopUpButton) {
+            if let id = sender.selectedItem?.representedObject as? String { selection.wrappedValue = id }
+        }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator($selectedID) }
+
+    func makeNSView(context: Context) -> NSPopUpButton {
+        let button = NSPopUpButton(frame: .zero, pullsDown: false)
+        button.controlSize = .large
+        button.font = .systemFont(ofSize: NSFont.systemFontSize)
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.selectItem(_:))
+        button.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        button.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        button.setAccessibilityIdentifier(identifier)
+        return button
+    }
+
+    func updateNSView(_ button: NSPopUpButton, context: Context) {
+        let coordinator = context.coordinator
+        coordinator.selection = $selectedID
+        if items != coordinator.items {
+            button.removeAllItems()
+            for item in items {
+                button.addItem(withTitle: item.title)
+                let image = NSImage(systemSymbolName: item.symbol, accessibilityDescription: nil)
+                button.lastItem?.image = image?.withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
+                button.lastItem?.representedObject = item.id
+            }
+            coordinator.items = items
+        }
+        button.selectItem(at: button.indexOfItem(withRepresentedObject: selectedID))
+        button.isEnabled = isEnabled
+        button.setAccessibilityLabel(label)
+        button.toolTip = button.selectedItem?.title
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
+        let size = nsView.intrinsicContentSize
+        return CGSize(width: proposal.width ?? size.width, height: size.height)
     }
 }
 

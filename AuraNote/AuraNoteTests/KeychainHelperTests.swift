@@ -24,6 +24,22 @@ final class KeychainHelperTests: XCTestCase {
 
         let retrieved = KeychainHelper.readAPIKey(forModelId: modelId)
         XCTAssertEqual(retrieved, sampleKey)
+        XCTAssertNil(UserDefaults.standard.object(forKey: "auranote_keychain_fallback_\(KeychainHelper.keychainKey(forModelId: modelId))"))
+    }
+
+    func testMigratesLegacyEncodedKeyToKeychain() {
+        let modelId = "test-model-gemini"
+        let key = KeychainHelper.keychainKey(forModelId: modelId)
+        let legacyKey = "auranote_keychain_fallback_\(key)"
+        let sampleKey = "legacy-test-value"
+        XCTAssertTrue(KeychainHelper.delete(forKey: key))
+        defer { UserDefaults.standard.removeObject(forKey: legacyKey) }
+        UserDefaults.standard.set(Data(sampleKey.utf8).base64EncodedString(), forKey: legacyKey)
+
+        XCTAssertEqual(KeychainHelper.read(forKey: key), sampleKey)
+        XCTAssertNil(UserDefaults.standard.object(forKey: legacyKey))
+        KeychainHelper.clearInMemoryCacheForTesting()
+        XCTAssertEqual(KeychainHelper.read(forKey: key), sampleKey)
     }
 
     /// 核心测试：验证完全清除内存缓存（模拟进程重启）后，API Key 依然能从持久化存储中成功还原

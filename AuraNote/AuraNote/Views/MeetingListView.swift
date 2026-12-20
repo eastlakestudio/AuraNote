@@ -4,6 +4,59 @@ import AppKit
 #endif
 import AVFoundation
 
+enum HomeGuideStep: CaseIterable {
+    case settings, hotwords, contacts, batch, language, transcription
+
+    static func steps(hasMeetings: Bool) -> [Self] {
+        allCases.filter { hasMeetings || $0 != .batch }
+    }
+
+    var content: (icon: String, title: String, description: String) {
+        switch self {
+        case .settings: ("gearshape", "settings", "wizard_settings_desc")
+        case .hotwords: ("text.book.closed", "wizard_hotwords_title", "wizard_hotwords_desc")
+        case .contacts: ("person.2", "contact_directory", "wizard_personnel_desc")
+        case .batch: ("checklist", "batch_manage", "wizard_batch_desc")
+        case .language: ("globe", "wizard_language_title", "wizard_language_desc")
+        case .transcription: ("waveform", "start_transcription", "wizard_meeting_desc")
+        }
+    }
+}
+
+struct MeetingToolbarIcon: View {
+    let title: String
+    let systemImage: String
+
+    var body: some View {
+        Label(title, systemImage: systemImage)
+            .labelStyle(.iconOnly)
+            .accessibilityLabel(title)
+    }
+}
+
+struct MeetingToolbarLanguageButton: View {
+    let onChange: () -> Void
+
+    var body: some View {
+        let settings = SettingsManager.shared
+        let language = settings.langSetting
+        let name = language == "zh-Hans" ? "简体中文" : language == "en" ? "English" : loc("follow_system")
+        Button {
+            switch settings.langSetting {
+            case "": settings.langSetting = "zh-Hans"
+            case "zh-Hans": settings.langSetting = "en"
+            default: settings.langSetting = ""
+            }
+            settings.save()
+            onChange()
+        } label: {
+            MeetingToolbarIcon(title: loc("ui_language_setting"), systemImage: "globe")
+        }
+        .accessibilityValue(name)
+        .help("\(loc("ui_language_setting")) · \(name)")
+    }
+}
+
 /// 会议列表页（首页）
 struct MeetingListView: View {
     @Bindable var recordingVM: RecordingViewModel
@@ -15,49 +68,25 @@ struct MeetingListView: View {
     @State private var deleteGroupMeetings: [Meeting] = []
     @State private var deleteGroupClipCounts: [String: Int] = [:]
     @State private var downloadStateVersion = 0
+    private var recordingEngine: TranscriptionEngineType {
+        SettingsManager.shared.sessionTranscriptionEngine
+    }
 
     // 批量管理
     @State private var batchSelectMode = false
     @State private var selectedMeetingIds: Set<String> = []
     @State private var showBatchDeleteConfirm = false
 
-    // 引导向导：nil = 不显示, 0/1/2 = 当前高亮步骤
-    @AppStorage("hasCompletedOnboarding") private var hasCompletedOnboarding = false
-    @State private var wizardStep: Int? = nil
+    @State private var wizardStep: HomeGuideStep?
+    private var guideSteps: [HomeGuideStep] {
+        HomeGuideStep.steps(hasMeetings: listVM?.meetings.isEmpty == false)
+    }
     // 语言刷新触发器（@Observable 单例静态属性变化不自动触发视图重绘）
     @State private var langRefresh = 0
 
-    private var langButtonLabel: String {
-        switch SettingsManager.shared.langSetting {
-        case "zh-Hans":
-            return "简体中文"
-        case "en":
-            return "English"
-        default:
-            return loc("follow_system")
-        }
-    }
-
-    /// 按钮上显示的短标记（中 / EN / SYS）
-    private var langBadge: String {
-        switch SettingsManager.shared.langSetting {
-        case "zh-Hans": return "中"
-        case "en":       return "EN"
-        default:         return "SYS"
-        }
-    }
-    
-    private func cycleLanguage() {
-        let current = SettingsManager.shared.langSetting
-        if current.isEmpty {
-            SettingsManager.shared.langSetting = "zh-Hans"
-        } else if current == "zh-Hans" {
-            SettingsManager.shared.langSetting = "en"
-        } else {
-            SettingsManager.shared.langSetting = ""
-        }
-        SettingsManager.shared.save()
-        langRefresh += 1   // 强制视图重绘
+    private var listIsBusy: Bool {
+        wizardStep != nil || showDeleteSheet || showPermissionAlert || showBatchDeleteConfirm || batchSelectMode
+            || recordingVM.isStartingRecording || recordingVM.showNewMeetingSheet
     }
 
     var body: some View {
@@ -83,12 +112,16 @@ struct MeetingListView: View {
                     ProgressView()
                         .frame(maxHeight: .infinity)
                 }
+
+                recordingBar
             }
+            .disabled(recordingVM.isStartingRecording)
             #if os(macOS)
             .background(Color(nsColor: .windowBackgroundColor))
             #else
             .background(Color(uiColor: .systemGroupedBackground))
             #endif
+            .modifier(MeetingReviewPrompt(recordingVM: recordingVM, listIsBusy: listIsBusy))
             .navigationTitle(loc("app_title"))
             .id(langRefresh)   // 语言切换时强制整棵视图树重建
             #if os(iOS)
@@ -96,132 +129,43 @@ struct MeetingListView: View {
             #endif
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    Button {
-                        // 手动触发向导（允许重复查看）
-                        wizardStep = 0
-                    } label: {
-                        Image(systemName: "questionmark.circle")
+                    Button(action: startHomeGuide) {
+                        MeetingToolbarIcon(title: loc("wizard_help"), systemImage: "questionmark.circle")
                     }
-                    .frame(width: 32, height: 32)
                     .help(loc("wizard_help"))
+                    .accessibilityIdentifier("home-guide-help")
 
                     NavigationLink(destination: SettingsView()) {
-                        Image(systemName: "gearshape")
+                        MeetingToolbarIcon(title: loc("settings"), systemImage: "gearshape")
                     }
-                    .frame(width: 32, height: 32)
                     .help(loc("settings"))
-                    .popover(isPresented: wizardBinding(for: 0), arrowEdge: .bottom) {
-                        WizardPopoverContent(
-                            step: 0, totalSteps: 5,
-                            icon: "gearshape",
-                            title: loc("wizard_settings_title"),
-                            desc: loc("wizard_settings_desc"),
-                            onNext: { wizardStep = 1 },
-                            onSkip: finishOnboarding
-                        )
-                    }
+                    .popover(isPresented: guideBinding(for: .settings), arrowEdge: .bottom) { guideBubble(.settings) }
 
                     NavigationLink(destination: HotwordsManagementView()) {
-                        Image(systemName: "text.book.closed")
+                        MeetingToolbarIcon(title: loc("wizard_hotwords_title"), systemImage: "text.book.closed")
                     }
-                    .frame(width: 32, height: 32)
                     .help(loc("wizard_hotwords_title"))
-                    .popover(isPresented: wizardBinding(for: 1), arrowEdge: .bottom) {
-                        WizardPopoverContent(
-                            step: 1, totalSteps: 5,
-                            icon: "text.book.closed",
-                            title: loc("wizard_hotwords_title"),
-                            desc: loc("wizard_hotwords_desc"),
-                            onNext: { wizardStep = 2 },
-                            onSkip: finishOnboarding
-                        )
-                    }
+                    .popover(isPresented: guideBinding(for: .hotwords), arrowEdge: .bottom) { guideBubble(.hotwords) }
 
                     NavigationLink(destination: PersonnelManagementView()) {
-                        Image(systemName: "person.2")
+                        MeetingToolbarIcon(title: loc("contact_directory"), systemImage: "person.2")
                     }
-                    .frame(width: 32, height: 32)
-                    .help(loc("personnel_voiceprint_help"))
-                    .popover(isPresented: wizardBinding(for: 2), arrowEdge: .bottom) {
-                        WizardPopoverContent(
-                            step: 2, totalSteps: 5,
-                            icon: "person.2",
-                            title: loc("wizard_personnel_title"),
-                            desc: loc("wizard_personnel_desc"),
-                            onNext: { wizardStep = 3 },
-                            onSkip: finishOnboarding
-                        )
-                    }
+                    .help(loc("contact_directory"))
+                    .popover(isPresented: guideBinding(for: .contacts), arrowEdge: .bottom) { guideBubble(.contacts) }
 
-                    // 创建会议按钮：可用时 Accent Color 填充高亮
-                    Button {
-                        recordingVM.onTapStartRecording()
-                    } label: {
-                        Image(systemName: "plus.circle.fill")
-                            .frame(width: 32, height: 32)
-                            .background(
-                                RoundedRectangle(cornerRadius: 7)
-                                    .fill(SettingsManager.shared.isModelAvailable
-                                          ? Color.accentColor
-                                          : Color.clear)
-                            )
-                            .foregroundStyle(SettingsManager.shared.isModelAvailable
-                                             ? Color.white
-                                             : Color.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .frame(width: 32, height: 32)
-                    .help(loc("start_meeting"))
-                    .disabled(!SettingsManager.shared.isModelAvailable)
-                    .popover(isPresented: wizardBinding(for: 3), arrowEdge: .bottom) {
-                        WizardPopoverContent(
-                            step: 3, totalSteps: 5,
-                            icon: "pencil.and.list.clipboard",
-                            title: loc("wizard_meeting_title"),
-                            desc: loc("wizard_meeting_desc"),
-                            onNext: { wizardStep = 4 },
-                            onSkip: finishOnboarding
-                        )
-                    }
-
+                    let batchTitle = batchSelectMode ? loc("done") : loc("batch_manage")
                     Button {
                         batchSelectMode.toggle()
                         if !batchSelectMode { selectedMeetingIds = [] }
                     } label: {
-                        Image(systemName: batchSelectMode ? "checkmark.circle.fill" : "checklist")
+                        MeetingToolbarIcon(title: batchTitle, systemImage: batchSelectMode ? "checkmark.circle.fill" : "checklist")
                     }
-                    .frame(width: 32, height: 32)
-                    .help(batchSelectMode ? loc("done") : loc("batch_manage"))
+                    .help(batchTitle)
                     .disabled(listVM?.meetings.isEmpty ?? true)
-                    .popover(isPresented: wizardBinding(for: 4), arrowEdge: .bottom) {
-                        WizardPopoverContent(
-                            step: 4, totalSteps: 5,
-                            icon: "checklist",
-                            title: loc("wizard_batch_title"),
-                            desc: loc("wizard_batch_desc"),
-                            onNext: {},
-                            onSkip: finishOnboarding
-                        )
-                    }
+                    .popover(isPresented: guideBinding(for: .batch), arrowEdge: .bottom) { guideBubble(.batch) }
 
-                    // 语言三态切换按钮：显示当前语言标记
-                    Button {
-                        cycleLanguage()
-                    } label: {
-                        ZStack(alignment: .bottomTrailing) {
-                            Image(systemName: "globe")
-                                .font(.system(size: 15))
-                            Text(langBadge)
-                                .font(.system(size: 7, weight: .bold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 2)
-                                .background(Capsule().fill(Color.accentColor))
-                                .offset(x: 4, y: 4)
-                        }
-                        .frame(width: 32, height: 32)
-                    }
-                    .buttonStyle(.plain)
-                    .help("\(loc("follow_system")) / 简体中文 / English  (当前: \(langButtonLabel))")
+                    MeetingToolbarLanguageButton { langRefresh += 1 }
+                        .popover(isPresented: guideBinding(for: .language), arrowEdge: .bottom) { guideBubble(.language) }
                 }
             }
             .sheet(isPresented: $recordingVM.showNewMeetingSheet) {
@@ -261,13 +205,6 @@ struct MeetingListView: View {
                 Text(String(format: loc("batch_delete_meetings_msg"), selectedMeetingIds.count))
             }
             .onAppear {
-                // 首次启动自动弹出引导向导
-                if !hasCompletedOnboarding {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
-                        wizardStep = 0
-                    }
-                }
-
                 // 检测已下载的 FunASR 模型版本
                 let s = SettingsManager.shared
                 if s.modelVersion.isEmpty, s.isModelAvailable {
@@ -282,6 +219,9 @@ struct MeetingListView: View {
                 if newStatus == .idle {
                     listVM?.loadMeetings()
                 }
+            }
+            .onChange(of: databaseManager.meetingSummaryRevision) { _, _ in
+                listVM?.loadMeetings()
             }
             .onReceive(NotificationCenter.default.publisher(for: SettingsManager.downloadStateDidChangeNotification)) { _ in
                 downloadStateVersion += 1
@@ -298,22 +238,58 @@ struct MeetingListView: View {
             .onReceive(NotificationCenter.default.publisher(for: SettingsManager.settingsDidChangeNotification)) { _ in
                 downloadStateVersion += 1
             }
+            .onReceive(NotificationCenter.default.publisher(for: StoreKitQuotaManager.quotaDidChangeNotification)) { _ in
+                downloadStateVersion += 1
+            }
+            .onReceive(NotificationCenter.default.publisher(for: AuraNoteRegionRouter.regionDidChangeNotification)) { _ in
+                downloadStateVersion += 1
+            }
         }
     }
 
     // MARK: - 子视图
 
+    private var recordingBar: some View {
+        Button {
+            recordingVM.onTapStartRecording()
+        } label: {
+            Label(loc("start_transcription"), systemImage: "waveform")
+                .font(.body.weight(.semibold))
+                .padding(.horizontal, 12)
+        }
+        .buttonStyle(.borderedProminent)
+        .buttonBorderShape(.roundedRectangle(radius: 8))
+        .controlSize(.large)
+        .accessibilityIdentifier("start-transcription")
+        .popover(isPresented: guideBinding(for: .transcription), arrowEdge: .top) { guideBubble(.transcription) }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(.bar)
+        .overlay(alignment: .top) { Divider() }
+        .disabled(batchSelectMode)
+    }
+
     /// 根据当前所选转写引擎自适应展示异常与配置引导横幅
     @ViewBuilder
     private var engineAlertBanner: some View {
-        if SettingsManager.shared.transcriptionEngine == .cloudModel {
+        switch recordingEngine {
+        case .officialCloud:
+            let quota = StoreKitQuotaManager.shared
+            if let bannerState = OfficialCloudQuotaBannerState.resolve(
+                availability: quota.recordingAvailability,
+                isRefreshingQuota: quota.isRefreshingQuota,
+                snapshot: quota.snapshot
+            ) {
+                OfficialCloudQuotaBanner(state: bannerState) {
+                    StoreKitQuotaManager.shared.showQuotaStoreSheet = true
+                }
+            }
+        case .cloudModel:
             if !TranscriptionEngineCoordinator.shared.isCloudTranscriptionReady {
                 cloudKeyMissingBanner
             }
-        } else {
-            if !SettingsManager.shared.isFunASROfflineAvailable && !SettingsManager.shared.currentModelDownloading {
-                modelDownloadBanner
-            }
+        case .localFunASR:
+            EmptyView()
         }
     }
 
@@ -388,14 +364,50 @@ struct MeetingListView: View {
     }
 
     private var statusHeader: some View {
-        let settings = SettingsManager.shared
-
-        return HStack {
+        HStack {
             Image(systemName: "bolt.fill").foregroundStyle(.green)
             Text(loc("status_ready")).font(.subheadline).foregroundStyle(.secondary)
             Spacer()
 
-            switch settings.transcriptionEngine {
+            switch recordingEngine {
+            case .officialCloud:
+                let isEN = usesEnglishInterface(UserDefaults.standard.string(forKey: "ui_language") ?? "")
+                let provider = AuraNoteRegionRouter.shared.activeOfficialProvider
+                let quota = StoreKitQuotaManager.shared
+                Button {
+                    StoreKitQuotaManager.shared.showQuotaStoreSheet = true
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "sparkles")
+                            .font(.caption)
+                            .foregroundStyle(Color.accentColor)
+                        Text(provider.displayName(isEnglish: isEN))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                        Text("·")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                        if quota.hasQuotaSnapshot {
+                            Text(quota.snapshot.formattedHMS)
+                                .font(.system(.caption, design: .rounded))
+                                .fontWeight(.semibold)
+                                .monospacedDigit()
+                                .foregroundStyle(quota.snapshot.remainingSeconds > 0 ? Color.primary : Color.orange)
+                        } else {
+                            Text(isEN ? "Check balance" : "查看余额")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Image(systemName: "plus.circle.fill")
+                            .font(.caption)
+                            .foregroundStyle(Color.accentColor)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(Color.accentColor.opacity(0.1))
+                    .clipShape(Capsule())
+                }
+                .buttonStyle(.plain)
             case .cloudModel:
                 if let active = TranscriptionEngineCoordinator.shared.getActiveCloudTranscriptionModel() {
                     Image(systemName: "cloud.fill").font(.caption).foregroundStyle(.purple)
@@ -406,17 +418,8 @@ struct MeetingListView: View {
                     Text(loc("cloud_model_not_ready")).font(.caption).foregroundStyle(.orange)
                 }
             case .localFunASR:
-                if settings.currentModelDownloading {
-                    ProgressView().scaleEffect(0.7)
-                    Text("\(loc("model_downloading")) \(Int(settings.currentModelProgress * 100))%")
-                        .font(.caption).foregroundStyle(.orange)
-                } else if !settings.isFunASROfflineAvailable {
-                    Image(systemName: "exclamationmark.triangle.fill").font(.caption).foregroundStyle(.orange)
-                    Text(loc("voice_model_not_ready")).font(.caption).foregroundStyle(.orange)
-                } else {
-                    Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
-                    Text("FunASR \(loc("model_ready_suffix"))").font(.caption).foregroundStyle(.secondary)
-                }
+                Image(systemName: "checkmark.circle.fill").font(.caption).foregroundStyle(.green)
+                Text("Apple Speech \(loc("model_ready_suffix"))").font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding()
@@ -432,9 +435,6 @@ struct MeetingListView: View {
             Text(loc("no_meetings"))
                 .font(.title3)
                 .foregroundStyle(.secondary)
-            Text(loc("start_meeting_hint"))
-                .font(.subheadline)
-                .foregroundStyle(.tertiary)
             Spacer()
         }
     }
@@ -546,15 +546,44 @@ struct MeetingListView: View {
 
     // MARK: - 向导辅助
 
-    /// 弹出层绑定：仅当向导处于指定步骤时展示对应按钮的 popover（\(.constant 阻止点击外部关闭）
-    private func wizardBinding(for step: Int) -> Binding<Bool> {
-        .constant(wizardStep == step)
+    private func startHomeGuide() {
+        batchSelectMode = false
+        selectedMeetingIds.removeAll()
+        wizardStep = .settings
     }
 
-    /// 结束向导并标记已完成
+    private func guideBinding(for step: HomeGuideStep) -> Binding<Bool> {
+        Binding(get: { wizardStep == step }, set: { isPresented in
+            if !isPresented, wizardStep == step { finishOnboarding() }
+        })
+    }
+
+    @ViewBuilder
+    private func guideBubble(_ step: HomeGuideStep) -> some View {
+        let steps = guideSteps
+        if let index = steps.firstIndex(of: step) {
+            let content = step.content
+            let isLast = step == .transcription
+            WizardPopoverContent(
+                step: index, totalSteps: steps.count, icon: content.icon,
+                title: loc(content.title), desc: loc(content.description),
+                actionTitle: loc(isLast ? "start_transcription" : "wizard_next"),
+                dismissTitle: loc(isLast ? "guide_finish" : "skip"),
+                onNext: {
+                    if isLast {
+                        finishOnboarding()
+                        recordingVM.onTapStartRecording()
+                    } else {
+                        wizardStep = steps[index + 1]
+                    }
+                },
+                onSkip: finishOnboarding
+            )
+        }
+    }
+
     private func finishOnboarding() {
         wizardStep = nil
-        hasCompletedOnboarding = true
     }
 
     private func exportAudioFile(_ sourcePath: String) {
@@ -567,7 +596,11 @@ struct MeetingListView: View {
         savePanel.allowedContentTypes = [.audio]
         savePanel.canCreateDirectories = true
         if savePanel.runModal() == .OK, let destURL = savePanel.url {
-            try? FileManager.default.copyItem(at: sourceURL, to: destURL)
+            do {
+                try RecordingAudioReader.exportOriginal(from: sourceURL, to: destURL)
+            } catch {
+                recordingVM.errorAlert = error.localizedDescription
+            }
         }
         #endif
     }
@@ -846,6 +879,8 @@ struct WizardPopoverContent: View {
     let icon: String
     let title: String
     let desc: String
+    let actionTitle: String
+    let dismissTitle: String
     let onNext: () -> Void
     let onSkip: () -> Void
 
@@ -861,7 +896,7 @@ struct WizardPopoverContent: View {
                     .background(.quaternary)
                     .clipShape(Capsule())
                 Spacer()
-                Button(loc("skip")) { onSkip() }
+                Button(dismissTitle, action: onSkip)
                     .buttonStyle(.plain)
                     .font(.caption)
                     .foregroundStyle(.secondary)
@@ -886,17 +921,10 @@ struct WizardPopoverContent: View {
             // 操作按钮
             HStack {
                 Spacer()
-                if step < totalSteps - 1 {
-                    Button(loc("wizard_next")) { onNext() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .tint(.purple)
-                } else {
-                    Button(loc("start_using")) { onSkip() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.small)
-                        .tint(.purple)
-                }
+                Button(actionTitle, action: onNext)
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .tint(.purple)
             }
         }
         .padding()

@@ -4,12 +4,13 @@ import SwiftUI
 struct RecordingView: View {
     @Bindable var viewModel: RecordingViewModel
     @State private var showInspector = true
-    @State private var dummyFilter: String? = nil
-    @State private var dummyAttendees: String = ""
-    @State private var showDebugLog = false
+    @State private var filterSpeaker: MeetingSpeakerIdentity?
+    @State private var speakerSelection: MeetingSpeakerSelection?
+    @State private var attendeesString: String = ""
     @State private var langRefresh = 0
 
     var body: some View {
+        let _ = langRefresh // Refresh loc() titles while preserving the active recording view.
         HStack(spacing: 0) {
             VStack(spacing: 0) {
                 recordingHeader
@@ -39,131 +40,68 @@ struct RecordingView: View {
                     }
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    MeetingInfoSidebar(viewModel: viewModel, filterSpeaker: $dummyFilter, attendeesString: $dummyAttendees, showSpeakerSections: true)
+                    MeetingInfoSidebar(viewModel: viewModel, filterSpeaker: $filterSpeaker, attendeesString: $attendeesString, showSpeakerSections: true)
                         .onAppear {
-                            dummyAttendees = viewModel.currentMeeting?.attendees ?? ""
+                            attendeesString = viewModel.currentMeeting?.attendees ?? ""
                         }
                         .onChange(of: viewModel.currentMeeting?.attendees) { _, newValue in
-                            dummyAttendees = newValue ?? ""
+                            attendeesString = newValue ?? ""
                         }
                 }
                 .frame(width: 260)
             }
         }
+        .sheet(item: $speakerSelection) { selection in
+            MeetingSpeakerAssignmentSheet(viewModel: viewModel, segmentID: selection.id)
+        }
+        .onChange(of: filterHasMatches) { _, matches in
+            if !matches { filterSpeaker = nil }
+        }
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                // 向导/帮助（新增，不可用——向导是首页功能）
-                Button {
-                } label: {
-                    Image(systemName: "questionmark.circle")
+                Button {} label: {
+                    MeetingToolbarIcon(title: loc("wizard_help"), systemImage: "questionmark.circle")
                 }
-                .frame(width: 32, height: 32)
                 .help(loc("wizard_help"))
                 .disabled(true)
 
-#if DEBUG
-                NavigationLink(destination: DebugLogView()) {
-                    Image(systemName: "ladybug")
+                if SettingsManager.shared.showDebug {
+                    NavigationLink(destination: DebugLogView()) {
+                        MeetingToolbarIcon(title: loc("debug_log"), systemImage: "ladybug")
+                    }
+                    .help(loc("debug_log"))
                 }
-                .frame(width: 32)
-                .help(loc("debug_log"))
-#endif
                 NavigationLink(destination: SettingsView()) {
-                    Image(systemName: "gearshape")
+                    MeetingToolbarIcon(title: loc("settings"), systemImage: "gearshape")
                 }
-                .frame(width: 32)
                 .help(loc("settings"))
 
-                // 热词管理（新增）
                 NavigationLink(destination: HotwordsManagementView()) {
-                    Image(systemName: "text.book.closed")
+                    MeetingToolbarIcon(title: loc("wizard_hotwords_title"), systemImage: "text.book.closed")
                 }
-                .frame(width: 32)
                 .help(loc("wizard_hotwords_title"))
 
                 NavigationLink(destination: PersonnelManagementView()) {
-                    Image(systemName: "person.2")
+                    MeetingToolbarIcon(title: loc("contact_directory"), systemImage: "person.2")
                 }
-                .frame(width: 32)
                 .help(loc("personnel_voiceprint_help"))
 
-                // 新建会议（新增，不可用——已在会议中）
-                Button {
-                } label: {
-                    Image(systemName: "plus.circle.fill")
-                        .foregroundStyle(.secondary)
+                Button {} label: {
+                    MeetingToolbarIcon(title: loc("batch_manage"), systemImage: "checklist")
                 }
-                .frame(width: 32)
-                .help(loc("start_meeting"))
-                .disabled(true)
-
-                // 批量管理（新增，不可用——已在会议中）
-                Button {
-                } label: {
-                    Image(systemName: "checklist")
-                }
-                .frame(width: 32)
                 .help(loc("batch_manage"))
                 .disabled(true)
 
-                // 语言切换（新增）
-                Button {
-                    cycleLanguage()
-                } label: {
-                    ZStack(alignment: .bottomTrailing) {
-                        Image(systemName: "globe")
-                            .font(.system(size: 15))
-                        Text(langBadge)
-                            .font(.system(size: 7, weight: .bold))
-                            .foregroundStyle(.white)
-                            .padding(.horizontal, 2)
-                            .background(Capsule().fill(Color.accentColor))
-                            .offset(x: 4, y: 4)
-                    }
-                    .frame(width: 32, height: 32)
-                }
-                .buttonStyle(.plain)
-                .help("\(loc("follow_system")) / 简体中文 / English  (当前: \(langButtonLabel))")
+                MeetingToolbarLanguageButton(onChange: { langRefresh += 1 })
             }
         }
-    }
-
-    // MARK: - 语言切换
-
-    private var langButtonLabel: String {
-        switch SettingsManager.shared.langSetting {
-        case "zh-Hans": return "简体中文"
-        case "en":       return "English"
-        default:         return loc("follow_system")
-        }
-    }
-
-    private var langBadge: String {
-        switch SettingsManager.shared.langSetting {
-        case "zh-Hans": return "中"
-        case "en":       return "EN"
-        default:         return "SYS"
-        }
-    }
-
-    private func cycleLanguage() {
-        let current = SettingsManager.shared.langSetting
-        if current.isEmpty {
-            SettingsManager.shared.langSetting = "zh-Hans"
-        } else if current == "zh-Hans" {
-            SettingsManager.shared.langSetting = "en"
-        } else {
-            SettingsManager.shared.langSetting = ""
-        }
-        SettingsManager.shared.save()
-        langRefresh += 1
     }
 
     // MARK: - 录音状态栏
 
     private var recordingHeader: some View {
         VStack(spacing: 12) {
-            HStack {
+            HStack(spacing: 10) {
                 Circle()
                     .fill(.red)
                     .frame(width: 12, height: 12)
@@ -177,6 +115,10 @@ struct RecordingView: View {
                 Text(loc("recording"))
                     .font(.headline)
                     .foregroundStyle(.red)
+
+                // 引擎状态指示徽章
+                engineStatusBadge
+
                 Spacer()
                 Text(viewModel.formattedDuration)
                     .font(.system(.title2, design: .monospaced))
@@ -214,27 +156,63 @@ struct RecordingView: View {
         .background(.ultraThinMaterial)
     }
 
+    private var engineStatusBadge: some View {
+        let engine = viewModel.audioRecorder.transcriptionEngine
+        let modelName = engine == .cloudModel
+            ? TranscriptionEngineCoordinator.shared.getActiveCloudTranscriptionModel()?.model.name
+            : nil
+        let tint: Color = engine == .localFunASR ? .teal : .purple
+
+        return HStack(spacing: 5) {
+            Image(systemName: engine.systemIcon)
+                .font(.system(size: 10))
+            Text(modelName ?? engine.displayName)
+                .font(.system(size: 11, weight: .medium))
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(tint.opacity(0.15))
+        .foregroundStyle(tint)
+        .clipShape(Capsule())
+    }
+
     // MARK: - 转写列表
 
+    private func visibleChunks(using names: MeetingSpeakerNames) -> [AudioChunk] {
+        viewModel.audioChunks.filter { chunk in
+            if let filterSpeaker, names.identity(label: chunk.speakerLabel, contactID: chunk.contactId, manual: chunk.isManualEdit) != filterSpeaker {
+                return false
+            }
+            return chunk.isTranscribing || !(chunk.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+    }
+
+    private var filterHasMatches: Bool { filterSpeaker == nil || !visibleChunks(using: viewModel.speakerDisplayNames).isEmpty }
+
     private var transcriptList: some View {
-        ScrollViewReader { proxy in
+        let names = viewModel.speakerDisplayNames
+        let chunks = visibleChunks(using: names)
+        return ScrollViewReader { proxy in
+            if filterSpeaker != nil, let first = chunks.first {
+                let label = names.name(label: first.speakerLabel, contactID: first.contactId, manual: first.isManualEdit)
+                HStack {
+                    Label(String(format: loc("filter_prefix"), label == "?" ? loc("unassigned_speaker") : label), systemImage: "line.3.horizontal.decrease.circle")
+                    Spacer()
+                    Button(speakerText("清除筛选", "Clear filter")) { self.filterSpeaker = nil }
+                }
+                .font(.callout).padding(.horizontal).padding(.vertical, 4)
+            }
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 12) {
-                    // 已有切割片段（AudioChunk），过滤空白静音和 Whisper 幻觉碎片
-                    ForEach(viewModel.audioChunks.filter { chunk in
-                        if let filter = dummyFilter, chunk.speakerLabel != filter {
-                            return false
-                        }
-                        if let text = chunk.text {
-                            // 已转写完成：丢弃空白文本和过短幻觉（≤2 字符，如 "嗯" "谢"）
-                            return !text.isEmpty && text.count > 2
-                        }
-                        // text 为 nil：仅保留正在转写中的，丢弃已处理但无结果的（幻觉/错误）
-                        return chunk.isTranscribing
-                    }) { chunk in
-                        AudioChunkRow(chunk: chunk, onTextChange: { newText in
-                            viewModel.updateChunkText(chunkId: chunk.id, newText: newText)
-                        })
+                    ForEach(chunks) { chunk in
+                        AudioChunkRow(
+                            chunk: chunk,
+                            speakerName: names.name(label: chunk.speakerLabel, contactID: chunk.contactId, manual: chunk.isManualEdit),
+                            onTextChange: { newText in
+                                viewModel.updateChunkText(chunkId: chunk.id, newText: newText)
+                            },
+                            onAssignSpeaker: { speakerSelection = MeetingSpeakerSelection(id: chunk.id) }
+                        )
                             .id(chunk.id)
                     }
                     
@@ -272,8 +250,13 @@ struct RecordingView: View {
                 viewModel.stopRecording()
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: "stop.fill")
-                    Text(loc("stop_recording"))
+                    if viewModel.isFinishingRecording {
+                        ProgressView().controlSize(.small)
+                        Text(loc("transcribing_progress"))
+                    } else {
+                        Image(systemName: "stop.fill")
+                        Text(loc("stop_recording"))
+                    }
                 }
                 .font(.headline)
                 .foregroundStyle(.white)
@@ -282,6 +265,7 @@ struct RecordingView: View {
                 .background(.red, in: Capsule())
             }
             .buttonStyle(.plain)
+            .disabled(viewModel.isFinishingRecording)
             Spacer()
         }
         .padding(.bottom, 12)
@@ -292,6 +276,7 @@ struct RecordingView: View {
 
 struct TranscriptBubble: View {
     let segment: TranscriptSegment
+    let speakerName: String
     var isActive: Bool = false
     var attendees: [String] = []
     var contacts: [String] = []
@@ -309,8 +294,9 @@ struct TranscriptBubble: View {
         contacts.filter { !attendees.contains($0) }
     }
 
-    init(segment: TranscriptSegment, isActive: Bool = false, attendees: [String] = [], contacts: [String] = [], onTextChange: ((String) -> Void)? = nil, onSpeakerChange: ((String) -> Void)? = nil, onPlay: (() -> Void)? = nil, onSplit: ((String, String, String?) -> Void)? = nil, onMerge: (() -> Void)? = nil) {
+    init(segment: TranscriptSegment, speakerName: String, isActive: Bool = false, attendees: [String] = [], contacts: [String] = [], onTextChange: ((String) -> Void)? = nil, onSpeakerChange: ((String) -> Void)? = nil, onPlay: (() -> Void)? = nil, onSplit: ((String, String, String?) -> Void)? = nil, onMerge: (() -> Void)? = nil) {
         self.segment = segment
+        self.speakerName = speakerName
         self.isActive = isActive
         self.attendees = attendees
         self.contacts = contacts
@@ -371,7 +357,7 @@ struct TranscriptBubble: View {
                             }
                         }
                 } else {
-                    Text("\(segment.speakerLabel): \(segment.text)")
+                    Text("\(speakerName): \(segment.text)")
                         .font(.body)
                         .lineSpacing(6)
                         .foregroundStyle(segment.isFinal ? .primary : .secondary)
@@ -413,7 +399,7 @@ struct TranscriptBubble: View {
                     }
                     Section { Button(loc("new_speaker_ellipsis")) { newSpeakerTempName = ""; showRenamePopover = true } }
                 } label: {
-                    Text(segment.speakerLabel)
+                    Text(speakerName)
                         .font(.caption).fontWeight(.bold)
                         .foregroundStyle(.white)
                         .padding(.horizontal, 8).padding(.vertical, 4)
@@ -434,7 +420,7 @@ struct TranscriptBubble: View {
                     .padding().frame(width: 200)
                 }
             } else {
-                Text(segment.speakerLabel)
+                Text(speakerName)
                     .font(.caption).fontWeight(.bold)
                     .foregroundStyle(.white)
                     .padding(.horizontal, 8).padding(.vertical, 4)
@@ -510,8 +496,9 @@ struct ListeningIndicator: View {
 /// 实时录音时列表中每个音频片段的展示行
 struct AudioChunkRow: View {
     let chunk: AudioChunk
+    let speakerName: String
     var onTextChange: ((String) -> Void)? = nil
-    var onSpeakerChange: ((String) -> Void)? = nil
+    var onAssignSpeaker: () -> Void
 
     @State private var isHovered = false
     @State private var isEditing = false
@@ -536,10 +523,8 @@ struct AudioChunkRow: View {
             .padding(.top, 2)
 
             VStack(alignment: .leading, spacing: 4) {
-                // 说话人标签（声纹匹配完成后显示实名，否则显示 ? 或 Speaker_X）
-                Text(chunk.speakerLabel ?? "?")
-                    .font(.caption).fontWeight(.semibold)
-                    .foregroundStyle(chunk.speakerLabel != nil ? .purple : .secondary)
+                // 说话人标签（可点击切换）
+                MeetingSpeakerButton(label: speakerName, tint: .accentColor, action: onAssignSpeaker)
                 if chunk.isTranscribing {
                     // 转写中
                     HStack(spacing: 6) {

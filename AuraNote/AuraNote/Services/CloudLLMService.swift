@@ -84,21 +84,34 @@ final class CloudLLMService {
         }
         let model: String
         let messages: [Message]
-        let temperature: Double?
     }
 
     private struct ChatResponse: Decodable {
         struct Choice: Decodable {
             struct Message: Decodable {
-                let role: String?
-                let content: String?
+                struct Content: Decodable {
+                    let text: String
+
+                    init(from decoder: Decoder) throws {
+                        let value = try decoder.singleValueContainer()
+                        if let string = try? value.decode(String.self) {
+                            text = string
+                        } else {
+                            struct Part: Decodable {
+                                let type: String
+                                let text: String?
+                            }
+                            let parts = try value.decode([Part].self)
+                            text = parts.filter { $0.type == "text" }.compactMap(\.text).joined()
+                        }
+                    }
+                }
+                let content: Content?
             }
             let message: Message?
         }
         struct ErrorDetail: Decodable {
             let message: String?
-            let type: String?
-            let code: String?
         }
         let choices: [Choice]?
         let error: ErrorDetail?
@@ -117,7 +130,7 @@ final class CloudLLMService {
             throw CloudLLMError.emptyAPIKey
         }
 
-        AppLog.info("[CloudLLM] 开始测试连接: model=\(model.name), key=\(KeychainHelper.maskedKey(cleanKey)), url=\(model.apiURL)")
+        AppLog.info("[CloudLLM] 开始测试连接: model=\(model.name)")
 
         let messages = [
             ChatRequest.Message(role: "user", content: "请回复一句：AuraNote 云端模型连接测试成功。")
@@ -127,11 +140,10 @@ final class CloudLLMService {
             apiURL: model.apiURL,
             modelName: model.modelName,
             apiKey: cleanKey,
-            messages: messages,
-            temperature: 0.1
+            messages: messages
         )
 
-        AppLog.info("[CloudLLM] 连接测试通过: \(reply)")
+        AppLog.info("[CloudLLM] 连接测试通过: model=\(model.name)")
         return reply
     }
 
@@ -166,8 +178,7 @@ final class CloudLLMService {
             apiURL: model.apiURL,
             modelName: model.modelName,
             apiKey: cleanKey,
-            messages: messages,
-            temperature: 0.3
+            messages: messages
         )
 
         AppLog.info("[CloudLLM] 会议纪要生成成功，纪要字数=\(summary.count)")
@@ -180,8 +191,7 @@ final class CloudLLMService {
         apiURL: String,
         modelName: String,
         apiKey: String,
-        messages: [ChatRequest.Message],
-        temperature: Double?
+        messages: [ChatRequest.Message]
     ) async throws -> String {
         guard let url = URL(string: apiURL.trimmingCharacters(in: .whitespacesAndNewlines)),
               url.scheme != nil, url.host != nil else {
@@ -195,11 +205,8 @@ final class CloudLLMService {
         request.setValue("https://github.com/EastlakeStudio/AuraNote", forHTTPHeaderField: "HTTP-Referer")
         request.setValue("AuraNote", forHTTPHeaderField: "X-Title")
 
-        let chatPayload = ChatRequest(
-            model: modelName,
-            messages: messages,
-            temperature: temperature
-        )
+        // 部分推理模型只接受默认采样参数。
+        let chatPayload = ChatRequest(model: modelName, messages: messages)
 
         do {
             request.httpBody = try JSONEncoder().encode(chatPayload)
@@ -225,7 +232,7 @@ final class CloudLLMService {
         }
 
         // 错误状态码解析
-        if httpResponse.statusCode != 200 {
+        if !(200..<300).contains(httpResponse.statusCode) {
             let errorMsg = extractErrorMessage(from: data)
             switch httpResponse.statusCode {
             case 401:
@@ -240,21 +247,17 @@ final class CloudLLMService {
         // 解析成功响应
         do {
             let chatResponse = try JSONDecoder().decode(ChatResponse.self, from: data)
-            if let content = chatResponse.choices?.first?.message?.content?.trimmingCharacters(in: .whitespacesAndNewlines),
-               !content.isEmpty {
-                return content
-            }
             if let err = chatResponse.error?.message {
                 throw CloudLLMError.serverError(httpResponse.statusCode, err)
+            }
+            if let content = chatResponse.choices?.first?.message?.content?.text.trimmingCharacters(in: .whitespacesAndNewlines),
+               !content.isEmpty {
+                return content
             }
             throw CloudLLMError.emptyResponse
         } catch let err as CloudLLMError {
             throw err
         } catch {
-            // 如果不是标准 JSON 结构，尝试直接作为纯文本解析
-            if let text = String(data: data, encoding: .utf8), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                return text
-            }
             throw CloudLLMError.parseError("响应解析失败: \(error.localizedDescription)")
         }
     }

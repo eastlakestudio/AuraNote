@@ -3,6 +3,41 @@ import XCTest
 
 @MainActor
 final class HotwordPresetsTests: XCTestCase {
+    func testLegacyPresetNamesFollowTheInterfaceWithoutChangingTerms() throws {
+        let legacyJSON = #"{"id":"general_business","name":"通用办公 (General Business)","words":["书展","Kick-off"]}"#
+        var group = try JSONDecoder().decode(HotwordCategory.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(group.displayName(inEnglish: true), "General Business")
+        XCTAssertEqual(group.displayName(inEnglish: false), "通用办公 (General Business)")
+        XCTAssertEqual(group.words, ["书展", "Kick-off"])
+
+        group.name = "开幕组 (Friday)"
+        XCTAssertEqual(group.displayName(inEnglish: true), group.name)
+        group.id = "custom"
+        group.name = "通用办公 (General Business)"
+        XCTAssertEqual(group.displayName(inEnglish: true), group.name)
+    }
+
+    func testBundledVocabularyGroupsHaveEnglishNames() throws {
+        let url = try XCTUnwrap(Bundle.main.url(forResource: "hotword_presets", withExtension: "json"))
+        let groups = try JSONDecoder().decode([HotwordCategory].self, from: Data(contentsOf: url))
+        XCTAssertEqual(groups.map { $0.displayName(inEnglish: true) }, [
+            "General Business", "IT & Software", "Medical & Health", "Finance & Economy",
+            "Business & Marketing", "Legal Consultation", "Chemical & Energy",
+            "Telecommunications", "Education & Training"
+        ])
+    }
+
+    func testEnglishLocaleAndVocabularyCounts() throws {
+        XCTAssertTrue(usesEnglishInterface("en-GB"))
+        XCTAssertFalse(usesEnglishInterface("zh-Hans"))
+        XCTAssertEqual(usesEnglishInterface(""), usesEnglishInterface(Locale.preferredLanguages.first ?? "zh"))
+        for (key, count, expected) in [
+            ("vocabulary_term_one", 1, "1 term"), ("vocabulary_term_many", 0, "0 terms"),
+            ("vocabulary_use_one", 1, "Use 1 group"), ("vocabulary_use_many", 2, "Use 2 groups")
+        ] {
+            XCTAssertEqual(String(format: try XCTUnwrap(enLocale[key]), count), expected)
+        }
+    }
     
     func testHotwordPresetsLoadAndGroup() {
         let manager = HotwordPresetsManager.shared

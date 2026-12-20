@@ -1,0 +1,4 @@
+CFBundleDisplayName = "AuraNote";
+CFBundleName = "AuraNote";
+NSMicrophoneUsageDescription = "AuraNote uses the microphone to record your meeting.";
+NSSpeechRecognitionUsageDescription = "AuraNote uses on-device speech recognition to transcribe meeting audio on this Mac.";

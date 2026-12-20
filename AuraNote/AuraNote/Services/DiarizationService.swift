@@ -13,6 +13,16 @@ struct DiarizationOutput {
     let segments: [DiarizedSegment]
     /// 各说话人的平均声纹向量（eres2net 模型提取），用于声纹匹配
     let embeddings: [String: [Float]]
+    let engine: OfflineDiarizationEngine
+    let turnBoundaries: [SpeakerTurnBoundary]
+
+    init(segments: [DiarizedSegment], embeddings: [String: [Float]], engine: OfflineDiarizationEngine = .classic,
+         originalSamples: [Float] = []) {
+        self.segments = segments
+        self.embeddings = embeddings
+        self.engine = engine
+        self.turnBoundaries = SpeakerTurnBoundary.detect(in: originalSamples, sampleRate: 16_000, turns: segments)
+    }
 }
 
 /// VAD 边界打包区块（最多 10 段或累计最多 20 秒）
@@ -132,8 +142,32 @@ actor DiarizationService {
         return d
     }
 
-    /// 释放所有 ONNX Runtime 会话，释放 ~500MB-1GB 内存
+    // MARK: - Resource Lifetime
+
+    /// 在途任务计数：actor 在 await 处可重入，句柄只能在无任务使用时释放
+    private var resourceGate = DiarizationResourceGate()
+
+    private func beginOperation() {
+        resourceGate.begin()
+    }
+
+    private func finishOperation() {
+        if resourceGate.end() {
+            AppLog.info("[DiarService] Running deferred reset after last operation")
+            releaseResources()
+        }
+    }
+
+    /// 释放所有 ONNX Runtime 会话（~500MB-1GB）。有在途任务时推迟到最后一个任务结束。
     func reset() {
+        guard resourceGate.requestReset() else {
+            AppLog.info("[DiarService] Reset deferred: \(resourceGate.activeOperations) operation(s) in flight")
+            return
+        }
+        releaseResources()
+    }
+
+    private func releaseResources() {
         diarizer?.destroy()
         diarizer = nil
         hybridDiarizer?.destroy()
@@ -147,78 +181,16 @@ actor DiarizationService {
     // MARK: - Audio Loading
 
     func loadAudioSamples(_ url: URL) async throws -> [Float] {
-        let asset = AVAsset(url: url)
-        let tracks = try await asset.loadTracks(withMediaType: .audio)
-        guard let track = tracks.first else {
-            throw SherpaError.audioLoadFailed("无音频轨道: \(url.lastPathComponent)")
+        var samples: [Float] = []
+        try await RecordingAudioReader.read(url, reserve: { samples.reserveCapacity($0) }) {
+            samples.append(contentsOf: $0)
         }
-
-        let descs = try await track.load(.formatDescriptions)
-        guard let desc = descs.first,
-              let basic = CMAudioFormatDescriptionGetStreamBasicDescription(desc)?.pointee else {
-            throw SherpaError.audioLoadFailed("无法获取音频格式")
-        }
-
-        let originalRate = Int(basic.mSampleRate)
-        let reader = try AVAssetReader(asset: asset)
-
-        // 始终输出 16kHz float32 mono
-        let outputSettings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVLinearPCMBitDepthKey: 32,
-            AVLinearPCMIsFloatKey: true,
-            AVLinearPCMIsNonInterleaved: false,
-            AVNumberOfChannelsKey: 1,
-            AVSampleRateKey: originalRate
-        ]
-
-        let output = AVAssetReaderTrackOutput(track: track, outputSettings: outputSettings)
-        output.alwaysCopiesSampleData = false
-        reader.add(output)
-        reader.startReading()
-
-        var allSamples: [Float] = []
-        while let buffer = output.copyNextSampleBuffer() {
-            guard let blockBuffer = CMSampleBufferGetDataBuffer(buffer) else { continue }
-            var length = 0
-            var dataPointer: UnsafeMutablePointer<Int8>?
-            CMBlockBufferGetDataPointer(blockBuffer, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &length, dataPointerOut: &dataPointer)
-            if let data = dataPointer {
-                let floatPtr = data.withMemoryRebound(to: Float.self, capacity: length / 4) { $0 }
-                let buf = UnsafeBufferPointer(start: floatPtr, count: length / 4)
-                allSamples.append(contentsOf: buf)
-            }
-        }
-
-        guard reader.status == .completed else {
-            throw SherpaError.audioLoadFailed("读取失败: \(reader.status.rawValue)")
-        }
-
-        // 重采样到 16kHz（如需要）
-        if originalRate != 16000 {
-            return try resample(allSamples, from: originalRate, to: 16000)
-        }
-        return allSamples
-    }
-
-    private func resample(_ samples: [Float], from srcRate: Int, to dstRate: Int) throws -> [Float] {
-        guard srcRate != dstRate else { return samples }
-        let ratio = Double(dstRate) / Double(srcRate)
-        let outCount = Int(Double(samples.count) * ratio)
-        var result = [Float](repeating: 0, count: outCount)
-        for i in 0..<outCount {
-            let srcIdx = Double(i) / ratio
-            let i0 = Int(srcIdx)
-            let i1 = min(i0 + 1, samples.count - 1)
-            let frac = Float(srcIdx - Double(i0))
-            result[i] = samples[i0] * (1 - frac) + samples[i1] * frac
-        }
-        return result
+        return samples
     }
 
     // MARK: - Public API
 
-    /// 旧版管线（sherpa-onnx 内置聚类，保留作为回退）
+    /// 根据会后引擎设置返回录音的发言时间轴。
     func diarize(audioURL: URL) async throws -> [DiarizedSegment] {
         let output = try await diarizeWithEmbeddings(audioURL: audioURL)
         return output.segments
@@ -227,20 +199,92 @@ actor DiarizationService {
     /// URL 入参重载（从磁盘读取采样数据转接）
     func diarizeWithEmbeddings(
         audioURL: URL,
+        engine: OfflineDiarizationEngine = SettingsManager.shared.offlineDiarizationEngine,
         onProgress: ((Float) -> Void)? = nil,
         onChunkDiarized: (([DiarizedSegment]) async -> Void)? = nil
     ) async throws -> DiarizationOutput {
         let samples = try await loadAudioSamples(audioURL)
-        return try await diarizeWithEmbeddings(samples: samples, audioURL: audioURL, onProgress: onProgress, onChunkDiarized: onChunkDiarized)
+        return try await diarizeWithEmbeddings(samples: samples, audioURL: audioURL, engine: engine, onProgress: onProgress, onChunkDiarized: onChunkDiarized)
     }
 
-    /// 离线高精声纹分离（sherpa-onnx 内置 Pyannote 3.0 切片 + 0.90 FastClustering HAC 聚类）
+    /// 已有转写文字时也按说话人切段。仅在神经分段不可用时回退到能量分段。
+    func diarizeForAlignment(
+        audioURL: URL, samples: [Float]? = nil,
+        engine: OfflineDiarizationEngine = SettingsManager.shared.offlineDiarizationEngine
+    ) async throws -> DiarizationOutput {
+        beginOperation()
+        defer { finishOperation() }
+        do {
+            let audio: [Float]
+            if let samples {
+                audio = samples
+            } else {
+                audio = try await loadAudioSamples(audioURL)
+            }
+            let result = try await diarizeWithEmbeddings(samples: audio, audioURL: audioURL, engine: engine)
+            if result.engine == .community1 || !result.segments.isEmpty { return result }
+        } catch {
+            try Task.checkCancellation()
+            AppLog.warn("[DiarService] Hybrid alignment failed: \(error.localizedDescription)")
+        }
+        try Task.checkCancellation()
+        return try await diarizeSegmented(audioURL: audioURL, fastVAD: true)
+    }
+
+    /// 两种会后引擎共用原声和 ERes2Net 联系人声纹空间。
     func diarizeWithEmbeddings(
         samples: [Float],
         audioURL: URL? = nil,
+        engine: OfflineDiarizationEngine = SettingsManager.shared.offlineDiarizationEngine,
         onProgress: ((Float) -> Void)? = nil,
         onIncrementalResult: (([DiarizedSegment], [String: [Float]]) async -> Void)? = nil,
         onChunkDiarized: (([DiarizedSegment]) async -> Void)? = nil
+    ) async throws -> DiarizationOutput {
+        beginOperation()
+        defer { finishOperation() }
+        try Task.checkCancellation()
+        if engine == .community1 {
+            do {
+                let turns = try await CommunityDiarizationEngine.diarize(samples: samples) { progress in
+                    onProgress?(progress * 0.9)
+                }
+                try Task.checkCancellation()
+                let embeddings = try communitySpeakerEmbeddings(turns: turns, samples: samples)
+                try Task.checkCancellation()
+                await onChunkDiarized?(turns)
+                await onIncrementalResult?(turns, embeddings)
+                onProgress?(1)
+                AppLog.info("[DiarService] Community-1: \(turns.count) turns, \(embeddings.count) speaker voiceprints")
+                return DiarizationOutput(segments: turns, embeddings: embeddings, engine: .community1, originalSamples: samples)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                try Task.checkCancellation()
+                AppLog.warn("[DiarService] Community-1 unavailable, using classic: \(error.localizedDescription)")
+            }
+        }
+        return try await diarizeClassic(samples: samples, audioURL: audioURL, onProgress: onProgress,
+                                       onIncrementalResult: onIncrementalResult, onChunkDiarized: onChunkDiarized)
+    }
+
+    private func communitySpeakerEmbeddings(turns: [DiarizedSegment], samples: [Float]) throws -> [String: [Float]] {
+        guard !turns.isEmpty else { return [:] }
+        let extractor: SherpaOnnxEmbeddingExtractor
+        do {
+            extractor = try getEmbeddingExtractor()
+        } catch {
+            AppLog.warn("[DiarService] ERes2Net unavailable for contact matching: \(error.localizedDescription)")
+            return [:]
+        }
+        return try CommunitySpeakerVoiceprints.centroids(turns: turns, samples: samples) { window in
+            try extractor.extractEmbedding(samples: window)
+        }
+    }
+
+    private func diarizeClassic(
+        samples: [Float], audioURL: URL?, onProgress: ((Float) -> Void)?,
+        onIncrementalResult: (([DiarizedSegment], [String: [Float]]) async -> Void)?,
+        onChunkDiarized: (([DiarizedSegment]) async -> Void)?
     ) async throws -> DiarizationOutput {
         let startTime = Date()
         let name = audioURL?.lastPathComponent ?? "in-memory-buffer"
@@ -276,6 +320,7 @@ actor DiarizationService {
         hybridConfig.minDurationOn = SettingsManager.shared.minDurationOn
         hybridConfig.minDurationOff = SettingsManager.shared.minDurationOff
         try hybridDiarizer.create(config: hybridConfig)
+        defer { hybridDiarizer.destroy() }
         
         for (idx, vadSeg) in vadSegments.enumerated() {
             // 支持外部取消（用户退出会议时及时释放资源）
@@ -299,11 +344,16 @@ actor DiarizationService {
             var currentChunkSegments: [DiarizedSegment] = []
             for sub in hybridSegs {
                 let duration = sub.end - sub.start
-                let label = await clustering.addEmbedding(sub.embedding, duration: duration)
-                
                 // 将相对 chunk 的时间轴转换为全局时间轴
                 let globalStart = vadSeg.start + sub.start
                 let globalEnd = vadSeg.start + sub.end
+
+                let label = await clustering.addEmbedding(
+                    sub.embedding,
+                    duration: duration,
+                    startTime: globalStart,
+                    endTime: globalEnd
+                )
                 
                 labeledSubSegments.append((
                     start: globalStart,
@@ -422,7 +472,7 @@ actor DiarizationService {
                         let dim = sum.count
                         var avg = [Float](repeating: 0, count: dim)
                         for j in 0..<dim { avg[j] = sum[j] / Float(count) }
-                        avgEmbeddings[speaker] = avg
+                        avgEmbeddings[speaker] = FastAgglomerativeClusterer.l2Normalize(avg)
                     }
                     
                     await onIncrementalResult(accumulatedSegments, avgEmbeddings)
@@ -433,10 +483,32 @@ actor DiarizationService {
             AppLog.info("[DiarService] Processed chunk \(idx + 1)/\(vadSegments.count)")
         }
         
-        // 3. 最终全局二次合并与重叠去重
-        let remap = await clustering.mergeSimilarClusters()
-        let finalOutput = buildDiarizationOutput(from: labeledSubSegments, remap: remap)
-        
+        // 3. 最终全局凝聚层次重聚类（VoxNotes vDSP 硬件矩阵加速 + 均衡均值中心化去混响 + 微簇主干吸附）
+        let finalOutput: DiarizationOutput
+        if labeledSubSegments.count >= 4 {
+            let embs = labeledSubSegments.map(\.embedding)
+            let durs = labeledSubSegments.map { max(0.2, $0.end - $0.start) }
+            let refined = IncrementalSpeakerClustering.performGlobalAgglomerativeRefinement(
+                embeddings: embs,
+                durations: durs,
+                mergeDistance: SettingsManager.shared.clusterMergeDistance
+            )
+            AppLog.info("[DiarService] Final clustering: \(embs.count) voice samples, \(Set(labeledSubSegments.map(\.label)).count) provisional speakers, \(refined.centroids.count) final speakers")
+            if refined.labels.count == labeledSubSegments.count {
+                for idx in labeledSubSegments.indices {
+                    labeledSubSegments[idx].label = refined.labels[idx]
+                }
+            }
+            let built = buildDiarizationOutput(from: labeledSubSegments, remap: nil)
+            finalOutput = DiarizationOutput(
+                segments: built.segments,
+                embeddings: refined.centroids.isEmpty ? built.embeddings : refined.centroids
+            )
+        } else {
+            let remap = await clustering.mergeSimilarClusters()
+            finalOutput = buildDiarizationOutput(from: labeledSubSegments, remap: remap)
+        }
+
         let outputSegments = finalOutput.segments
         let rawEmbeddings = finalOutput.embeddings
         
@@ -450,11 +522,7 @@ actor DiarizationService {
         let uniqueSpeakers = Set(outputSegments.map(\.speakerId))
         AppLog.info("[DiarService] Hybrid result: \(uniqueSpeakers.count) speakers, \(outputSegments.count) segments (elapsed: \(String(format: "%.1f", processElapsed))s)")
         
-        // 释放 hybridDiarizer（ONNX 会话），避免分析结束后 arena 内存残留
-        hybridDiarizer.destroy()
-        labeledSubSegments.removeAll()
-        
-        return DiarizationOutput(segments: outputSegments, embeddings: rawEmbeddings)
+        return DiarizationOutput(segments: outputSegments, embeddings: rawEmbeddings, originalSamples: samples)
     }
 
     /// 基于外部给定的句边界进行声纹分离（与转写句边界严格 1:1 对齐）
@@ -468,6 +536,8 @@ actor DiarizationService {
         boundaries: [(start: Double, end: Double)],
         onProgress: ((Float) -> Void)? = nil
     ) async throws -> DiarizationOutput {
+        beginOperation()
+        defer { finishOperation() }
         let startTime = Date()
         let audioDuration = Double(samples.count) / 16000.0
         AppLog.info("[DiarService] Sentence-level diarization: \(boundaries.count) boundaries, \(String(format: "%.1f", audioDuration))s audio")
@@ -501,36 +571,47 @@ actor DiarizationService {
             onProgress?(Float(idx + 1) / Float(boundaries.count))
         }
 
-        // 最终合并相似聚类
-        let remap = await clustering.mergeSimilarClusters()
-
+        // 最终全局凝聚重聚类（>= 4 段时启用 VoxNotes vDSP 中心化凝聚聚类与微簇吸附）
         var segments: [DiarizedSegment] = []
-        for seg in labeledSegments {
-            let finalLabel = remap[seg.label] ?? seg.label
-            segments.append(DiarizedSegment(speakerId: finalLabel, startTime: seg.start, endTime: seg.end))
-        }
-
-        // 计算各说话人平均声纹向量
-        var embeddingSums: [String: [Float]] = [:]
-        var embeddingCounts: [String: Int] = [:]
-        for seg in labeledSegments {
-            let finalLabel = remap[seg.label] ?? seg.label
-            if embeddingSums[finalLabel] == nil {
-                embeddingSums[finalLabel] = seg.embedding
-                embeddingCounts[finalLabel] = 1
-            } else {
-                let dim = seg.embedding.count
-                for j in 0..<dim {
-                    embeddingSums[finalLabel]![j] += seg.embedding[j]
-                }
-                embeddingCounts[finalLabel]! += 1
-            }
-        }
-
         var avgEmbeddings: [String: [Float]] = [:]
-        for (speaker, sum) in embeddingSums {
-            guard let count = embeddingCounts[speaker], count > 0 else { continue }
-            avgEmbeddings[speaker] = sum.enumerated().map { $0.element / Float(count) }
+
+        if labeledSegments.count >= 4 {
+            let embs = labeledSegments.map(\.embedding)
+            let durs = labeledSegments.map { max(0.2, $0.end - $0.start) }
+            let refined = IncrementalSpeakerClustering.performGlobalAgglomerativeRefinement(
+                embeddings: embs,
+                durations: durs,
+                mergeDistance: SettingsManager.shared.clusterMergeDistance
+            )
+            for (idx, seg) in labeledSegments.enumerated() {
+                let finalLabel = idx < refined.labels.count ? refined.labels[idx] : seg.label
+                segments.append(DiarizedSegment(speakerId: finalLabel, startTime: seg.start, endTime: seg.end))
+            }
+            avgEmbeddings = refined.centroids
+        } else {
+            let remap = await clustering.mergeSimilarClusters()
+            var embeddingSums: [String: [Float]] = [:]
+            var embeddingCounts: [String: Int] = [:]
+            for seg in labeledSegments {
+                let finalLabel = remap[seg.label] ?? seg.label
+                segments.append(DiarizedSegment(speakerId: finalLabel, startTime: seg.start, endTime: seg.end))
+                if embeddingSums[finalLabel] == nil {
+                    embeddingSums[finalLabel] = seg.embedding
+                    embeddingCounts[finalLabel] = 1
+                } else {
+                    let dim = seg.embedding.count
+                    for j in 0..<dim {
+                        embeddingSums[finalLabel]![j] += seg.embedding[j]
+                    }
+                    embeddingCounts[finalLabel]! += 1
+                }
+            }
+            for (speaker, sum) in embeddingSums {
+                guard let count = embeddingCounts[speaker], count > 0 else { continue }
+                avgEmbeddings[speaker] = FastAgglomerativeClusterer.l2Normalize(
+                    sum.map { $0 / Float(count) }
+                )
+            }
         }
 
         let elapsed = Date().timeIntervalSince(startTime)
@@ -835,6 +916,8 @@ actor DiarizationService {
         sentences: [TranscriptSegment],
         samples: [Float]
     ) async throws -> [TranscriptSegment] {
+        beginOperation()
+        defer { finishOperation() }
         let ex = try getEmbeddingExtractor()
         let totalSamples = samples.count
         let sampleRate = 16000.0
@@ -965,7 +1048,7 @@ actor DiarizationService {
                 for j in 0..<dim { avg[j] += emb[j] }
             }
             for j in 0..<dim { avg[j] /= Float(allEmbs.count) }
-            rawEmbeddings[label] = avg
+            rawEmbeddings[label] = FastAgglomerativeClusterer.l2Normalize(avg)
         }
         
         return DiarizationOutput(segments: outputSegments, embeddings: rawEmbeddings)
@@ -983,6 +1066,8 @@ actor DiarizationService {
         onIncrementalResult: @escaping (_ segments: [DiarizedSegment], _ embeddings: [String: [Float]]) async -> Void = { _, _ in },
         onClusteringComplete: @escaping (_ speakerCount: Int) -> Void = { _ in }
     ) async throws -> DiarizationOutput {
+        beginOperation()
+        defer { finishOperation() }
         let startTime = Date()
         AppLog.info("[DiarService] segmented diarization start: audio=\(audioURL.lastPathComponent) fastVAD=\(fastVAD)")
 
@@ -1085,7 +1170,7 @@ actor DiarizationService {
                         for j in 0..<dim { avg[j] += e[j] }
                     }
                     for j in 0..<dim { avg[j] /= Float(embs.count) }
-                    incrementalEmbs[spk] = avg
+                    incrementalEmbs[spk] = FastAgglomerativeClusterer.l2Normalize(avg)
                 }
 
                 // 流式回调：每处理完一段即通知外部，缩短标签出现延迟
@@ -1114,7 +1199,7 @@ actor DiarizationService {
                 for j in 0..<dim { avg[j] += emb[j] }
             }
             for j in 0..<dim { avg[j] /= Float(embs.count) }
-            rawEmbeddings[speaker] = avg
+            rawEmbeddings[speaker] = FastAgglomerativeClusterer.l2Normalize(avg)
         }
 
         let totalElapsed = Date().timeIntervalSince(startTime)
@@ -1127,7 +1212,8 @@ actor DiarizationService {
 
         return DiarizationOutput(
             segments: outputSegments,
-            embeddings: rawEmbeddings
+            embeddings: rawEmbeddings,
+            originalSamples: samples
         )
     }
 
@@ -1140,15 +1226,16 @@ actor DiarizationService {
     nonisolated func energyVADSegments(
         samples: [Float],
         pauseWindow: Double? = nil,
-        threshold: Float? = nil
+        threshold: Float? = nil,
+        sampleRate: Int = 16000
     ) -> [(start: Double, end: Double)] {
+        guard sampleRate > 0 else { return [] }
         let s = SettingsManager.shared
         let silenceThreshold: Float = threshold ?? s.silenceThreshold
         let effectivePauseWindow = pauseWindow ?? s.pauseWindow
         let minSpeechOnset: Double = 0.3  // 最短有效语音段（秒），过滤瞬时噪声
-        let maxChunkDuration: Double = s.maxChunkDuration       // 8.0s
-        let sampleRate = 16000
-        let frameSize = 256  // ~16ms per frame
+        let maxChunkDuration: Double = s.maxChunkDuration       // 30.0s
+        let frameSize = max(1, Int(Double(sampleRate) * 0.016))
 
         var segments: [(start: Double, end: Double)] = []
         var inSpeech = false
@@ -1307,6 +1394,8 @@ actor DiarizationService {
         onClusteringComplete: @escaping (_ speakerCount: Int) -> Void,
         startTime: Date
     ) async -> DiarizationOutput {
+        beginOperation()
+        defer { finishOperation() }
         let distThreshold = SettingsManager.shared.incrementalClusteringDistance
         let clustering = IncrementalSpeakerClustering(mergeDistanceThreshold: distThreshold)
         var outputSegments: [DiarizedSegment] = []
@@ -1437,7 +1526,7 @@ actor DiarizationService {
                     for j in 0..<dim { avg[j] += e[j] }
                 }
                 for j in 0..<dim { avg[j] /= Float(embs.count) }
-                incrementalEmbs[spk] = avg
+                incrementalEmbs[spk] = FastAgglomerativeClusterer.l2Normalize(avg)
             }
             await onIncrementalResult(outputSegments, incrementalEmbs)
         }
@@ -1513,7 +1602,7 @@ actor DiarizationService {
                 for j in 0..<dim { avg[j] += emb[j] }
             }
             for j in 0..<dim { avg[j] /= Float(embs.count) }
-            rawEmbeddings[speaker] = avg
+            rawEmbeddings[speaker] = FastAgglomerativeClusterer.l2Normalize(avg)
         }
 
         // 最终合并后回调，确保外部拿到完整的最终结果
@@ -1543,6 +1632,8 @@ actor DiarizationService {
     /// 从原始音频采样中提取说话人声纹向量（用于实时片段级匹配）
     func extractEmbedding(from audioSamples: [Float]) async -> [Float]? {
         guard !audioSamples.isEmpty else { return nil }
+        beginOperation()
+        defer { finishOperation() }
         do {
             let ex = try getEmbeddingExtractor()
             let emb = try ex.extractEmbedding(samples: audioSamples)
@@ -1566,6 +1657,8 @@ actor DiarizationService {
         globalOffset: Double,
         diarizer: SherpaOnnxDiarizer? = nil
     ) async -> [(start: Double, end: Double, embedding: [Float])] {
+        beginOperation()
+        defer { finishOperation() }
         let segPath = segmentationModelPath()
         let embPath = embeddingModelPath()
         
@@ -1615,55 +1708,7 @@ actor DiarizationService {
         }
     }
 
-    // MARK: - Matching (unchanged)
-
-    /// 单条声纹匹配最近联系人
-    static func matchSingleEmbedding(
-        _ embedding: [Float],
-        against contacts: [(id: String, name: String, embedding: [Float])],
-        threshold: Float = -1
-    ) -> (contactId: String, contactName: String, score: Float)? {
-        let effectiveThreshold = threshold < 0 ? SettingsManager.shared.matchingThreshold : threshold
-        var bestScore: Float = -1
-        var bestContact: (id: String, name: String)?
-        for contact in contacts {
-            let score = cosineSimilarity(embedding, contact.embedding)
-            if score > bestScore { bestScore = score; bestContact = (contact.id, contact.name) }
-        }
-        if let contact = bestContact, bestScore >= effectiveThreshold {
-            return (contact.id, contact.name, bestScore)
-        }
-        return nil
-    }
-
-    static func matchSpeakers(
-        newEmbeddings: [String: [Float]],
-        knownContacts: [(id: String, name: String, embedding: [Float])],
-        threshold: Float = -1
-    ) -> [String: (contactId: String, contactName: String, score: Float)] {
-        let effectiveThreshold = threshold < 0 ? SettingsManager.shared.matchingThreshold : threshold
-        var candidates: [(speakerId: String, contactId: String, contactName: String, score: Float)] = []
-        for (speakerId, newEmb) in newEmbeddings {
-            for contact in knownContacts {
-                let score = cosineSimilarity(newEmb, contact.embedding)
-                if score >= effectiveThreshold {
-                    candidates.append((speakerId, contact.id, contact.name, score))
-                }
-            }
-        }
-        candidates.sort { $0.score > $1.score }
-        var assignedSpeakers = Set<String>()
-        var assignedContacts = Set<String>()
-        var matches: [String: (contactId: String, contactName: String, score: Float)] = [:]
-        for c in candidates {
-            guard !assignedSpeakers.contains(c.speakerId),
-                  !assignedContacts.contains(c.contactId) else { continue }
-            assignedSpeakers.insert(c.speakerId)
-            assignedContacts.insert(c.contactId)
-            matches[c.speakerId] = (contactId: c.contactId, contactName: c.contactName, score: c.score)
-        }
-        return matches
-    }
+    // MARK: - Vector Math
 
     static func cosineSimilarity(_ a: [Float], _ b: [Float]) -> Float {
         guard a.count == b.count, !a.isEmpty else { return 0 }
@@ -1673,7 +1718,8 @@ actor DiarizationService {
         return den > 0 ? dot/den : 0
     }
 
-    /// 提取指定音频片段采样，若时长小于 targetDuration（默认 1.6 秒），向前后安全扩展上下文，首尾不足时镜像/重复填充。
+    /// 提取指定音频片段采样，若时长小于 targetDuration（默认 1.6 秒），仅使用自身采样执行平滑自镜像往复填充。
+    /// 【绝对禁止向前后借取外部音频，彻底避免跨说话人混音污染声纹特征】。
     /// 保障 sherpa-onnx eres2net 提取器获得足够且稳定维度的音频输入（≥ 25600 采样点 @ 16kHz）。
     static func prepareSamplesWithContext(
         allSamples: [Float],
@@ -1688,33 +1734,26 @@ actor DiarizationService {
 
         guard startIdx < endIdx else { return [] }
 
-        let currentCount = endIdx - startIdx
-        if currentCount >= targetCount {
-            return Array(allSamples[startIdx..<endIdx])
+        let rawSlice = Array(allSamples[startIdx..<endIdx])
+        if rawSlice.count >= targetCount {
+            return rawSlice
         }
 
-        let needed = targetCount - currentCount
-        let halfNeeded = needed / 2
+        // 纯净自镜像往复填充（Self-Reflect / Ping-Pong Padding）：
+        // 仅在自身样本区间内正序与倒序无缝交替拼接，消灭接缝高频爆音，100% 保持当前说话人音色纯洁
+        var padded = rawSlice
+        let reversed = Array(rawSlice.reversed())
+        var useReversed = true
 
-        var newStartIdx = max(0, startIdx - halfNeeded)
-        let remainingNeeded = targetCount - (endIdx - newStartIdx)
-        let newEndIdx = min(allSamples.count, endIdx + remainingNeeded)
-
-        if newEndIdx - newStartIdx < targetCount {
-            let leftCompensation = targetCount - (newEndIdx - newStartIdx)
-            newStartIdx = max(0, newStartIdx - leftCompensation)
+        while padded.count < targetCount {
+            let needed = targetCount - padded.count
+            let source = useReversed ? reversed : rawSlice
+            let takeCount = min(needed, source.count)
+            padded.append(contentsOf: source.prefix(takeCount))
+            useReversed.toggle()
         }
 
-        var extendedSamples = Array(allSamples[newStartIdx..<newEndIdx])
-
-        while extendedSamples.count < targetCount {
-            let padCount = targetCount - extendedSamples.count
-            if extendedSamples.isEmpty { break }
-            let copyChunk = Array(extendedSamples.prefix(padCount))
-            extendedSamples.append(contentsOf: copyChunk)
-        }
-
-        return extendedSamples
+        return padded
     }
 
     /// 将有序的 VAD 边界列表按“最多 maxCount 段”且“最大累计时长 maxDuration 秒”打包成 Chunk 数组
@@ -1787,20 +1826,6 @@ actor DiarizationService {
             return speaker
         }
 
-        // 若无重叠（极端情况），找中心距离最近的区间
-        let segCenter = (segStart + segEnd) / 2.0
-        var minDistance = Double.infinity
-        var closestSpeaker = fallbackSpeaker
-
-        for interval in speakerIntervals {
-            let center = (interval.startTime + interval.endTime) / 2.0
-            let dist = abs(center - segCenter)
-            if dist < minDistance {
-                minDistance = dist
-                closestSpeaker = interval.speakerId
-            }
-        }
-
-        return closestSpeaker
+        return fallbackSpeaker
     }
 }

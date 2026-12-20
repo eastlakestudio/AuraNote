@@ -56,11 +56,43 @@ final class CloudModelTests: XCTestCase {
         for model in decodedModels {
             XCTAssertFalse(model.id.isEmpty, "模型 ID 不可为空")
             XCTAssertFalse(model.name.isEmpty, "模型显示名称不可为空")
-            XCTAssertFalse(model.apiURL.isEmpty, "模型 API URL 不可为空")
-            XCTAssertTrue(model.apiURL.hasPrefix("https://"), "API URL 必须以 https:// 开头以确保传输加密")
-            XCTAssertFalse(model.modelName.isEmpty, "模型请求标识不可为空")
+            if model.isCustomConfigurable || model.audioEndpointType == .azureSpeech {
+                XCTAssertTrue(model.apiURL.isEmpty, "自定义和 Azure 地址由用户填写")
+            } else {
+                XCTAssertTrue(model.apiURL.hasPrefix("https://"))
+            }
+            if !model.isCustomConfigurable { XCTAssertFalse(model.modelName.isEmpty) }
             XCTAssertFalse(model.provider.isEmpty, "模型供应商标签不可为空")
         }
+
+        for catalog in [decodedModels, CloudModelManager.fallbackModels] {
+            XCTAssertEqual(catalog.map(\.id), ["custom", "custom-summary"])
+            XCTAssertEqual(catalog.filter(\.isAudioTranscribeCapable).map(\.id), ["custom"])
+            XCTAssertEqual(catalog.filter(\.isTextSummaryCapable).map(\.id), ["custom", "custom-summary"])
+            XCTAssertTrue(catalog.allSatisfy(\.isCustomConfigurable))
+        }
+    }
+
+    func testCatalogUpgradeRemovesOldPresetsAndRetainsUserCustomConfiguration() throws {
+        let presets = CloudModelManager.fallbackModels
+        let retired = CloudModel(
+            id: "gpt-4o", name: "Old Preset", provider: "OpenAI",
+            apiURL: "https://api.openai.com/v1/chat/completions", modelName: "gpt-4o"
+        )
+        var custom = try XCTUnwrap(presets.first { $0.id == "custom" })
+        custom.apiURL = "https://byok.example/v1/chat/completions"
+        custom.modelName = "my-audio-model"
+        var customSummary = try XCTUnwrap(presets.first { $0.id == "custom-summary" })
+        customSummary.apiURL = "https://summary.example/v1/chat/completions"
+        customSummary.modelName = "my-summary-model"
+
+        let upgraded = CloudModelManager.mergePresets(presets, savedModels: [retired, custom, customSummary])
+        XCTAssertEqual(upgraded.count, 2)
+        XCTAssertFalse(upgraded.contains { $0.id == retired.id })
+        XCTAssertEqual(upgraded.first { $0.id == "custom" }, custom)
+        XCTAssertEqual(upgraded.first { $0.id == "custom-summary" }, customSummary)
+        XCTAssertTrue(custom.hasConfiguredEndpoint)
+        XCTAssertTrue(customSummary.hasConfiguredEndpoint)
     }
 
     // MARK: - 2. KeychainHelper 安全存储与模型隔离测试
@@ -126,7 +158,220 @@ final class CloudModelTests: XCTestCase {
         XCTAssertEqual(manager.apiKey(for: testModelIdA), "")
     }
 
+    func testSummarySelectionAndExplicitTranscriptionUseIndependentModels() {
+        let manager = CloudModelManager.shared
+        let settings = SettingsManager.shared
+        let previousModels = manager.models
+        let previousSelection = manager.selectedModelId
+        let previousSettingsDefaults = settings.defaults
+        settings.defaults = testDefaults
+        defer {
+            manager.models = previousModels
+            manager.selectedModelId = previousSelection
+            settings.defaults = previousSettingsDefaults
+        }
+
+        let first = CloudModel(
+            id: testModelIdA, name: "First", provider: "Test",
+            apiURL: "https://first.example.test/v1/chat/completions", modelName: "first",
+            supportsAudio: true
+        )
+        let second = CloudModel(
+            id: testModelIdB, name: "Second", provider: "Test",
+            apiURL: "https://second.example.test/v1/chat/completions", modelName: "second",
+            supportsAudio: true
+        )
+        manager.models = [first, second]
+        manager.selectedModelId = first.id
+        let transcription = TranscriptionEngineCoordinator.shared
+
+        XCTAssertTrue(manager.saveApiKey("first-test-key", for: first.id))
+        XCTAssertEqual(manager.summaryModel?.id, first.id)
+        XCTAssertEqual(transcription.getActiveCloudTranscriptionModel()?.model.id, first.id)
+        XCTAssertFalse(settings.hasCloudTranscriptionModelSelection)
+
+        transcription.migrateCloudTranscriptionSelectionIfNeeded()
+        XCTAssertTrue(settings.hasCloudTranscriptionModelSelection)
+        XCTAssertEqual(settings.cloudTranscriptionModelId, first.id)
+
+        manager.summaryModelId = second.id
+        XCTAssertEqual(manager.selectedModelId, first.id)
+        XCTAssertEqual(testDefaults.string(forKey: "cloud_summary_model_id"), second.id)
+        XCTAssertNil(manager.activeSummaryConfiguration)
+        XCTAssertEqual(transcription.getActiveCloudTranscriptionModel()?.model.id, first.id)
+
+        settings.cloudTranscriptionModelId = second.id
+        XCTAssertEqual(transcription.selectedCloudTranscriptionModel?.id, second.id)
+        XCTAssertNil(transcription.getActiveCloudTranscriptionModel())
+
+        XCTAssertTrue(manager.saveApiKey("second-test-key", for: second.id))
+        XCTAssertEqual(manager.activeSummaryConfiguration?.apiKey, "second-test-key")
+        XCTAssertEqual(transcription.getActiveCloudTranscriptionModel()?.model.id, second.id)
+
+        manager.summaryModelId = ""
+        XCTAssertEqual(manager.summaryModel?.id, first.id)
+        XCTAssertEqual(transcription.getActiveCloudTranscriptionModel()?.model.id, second.id)
+    }
+
+    func testNewSummaryKeyDoesNotEnableTranscriptionWhenUsingSeparateCustomSlots() {
+        let manager = CloudModelManager.shared
+        let settings = SettingsManager.shared
+        let previousModels = manager.models
+        let previousSettingsDefaults = settings.defaults
+        settings.defaults = testDefaults
+        defer {
+            manager.models = previousModels
+            settings.defaults = previousSettingsDefaults
+        }
+
+        let audioCustom = CloudModel(
+            id: testModelIdA, name: "自定义语音转写模型", provider: "Custom",
+            apiURL: "", modelName: "", isCustom: true, supportsAudio: true, audioEndpointType: .chatAudio
+        )
+        let summaryCustom = CloudModel(
+            id: testModelIdB, name: "自定义纪要模型", provider: "Custom",
+            apiURL: "https://summary.example.test/v1/chat/completions", modelName: "my-summary",
+            isCustom: true, supportsAudio: false
+        )
+        manager.models = [audioCustom, summaryCustom]
+        let transcription = TranscriptionEngineCoordinator.shared
+
+        manager.summaryModelId = summaryCustom.id
+        XCTAssertTrue(manager.saveApiKey("summary-test-key", for: summaryCustom.id))
+        XCTAssertEqual(manager.activeSummaryConfiguration?.model.id, summaryCustom.id)
+        XCTAssertNil(transcription.getActiveCloudTranscriptionModel())
+        XCTAssertEqual(settings.transcriptionEngine, .localFunASR)
+
+        var configuredAudio = audioCustom
+        configuredAudio.apiURL = "https://audio.example.test/v1/chat/completions"
+        configuredAudio.modelName = "my-audio"
+        manager.models = [configuredAudio, summaryCustom]
+        settings.cloudTranscriptionModelId = configuredAudio.id
+        XCTAssertTrue(manager.saveApiKey("audio-test-key", for: configuredAudio.id))
+        XCTAssertEqual(transcription.getActiveCloudTranscriptionModel()?.apiKey, "audio-test-key")
+    }
+
+    func testClearingModelKeyDoesNotRestoreTheLegacyKeyForThatModel() {
+        let manager = CloudModelManager.shared
+        let previousModels = manager.models
+        let previousLegacyKey = KeychainHelper.read(forKey: KeychainHelper.defaultTokenKey)
+        defer {
+            manager.models = previousModels
+            if let previousLegacyKey {
+                KeychainHelper.save(previousLegacyKey, forKey: KeychainHelper.defaultTokenKey)
+            } else {
+                KeychainHelper.delete(forKey: KeychainHelper.defaultTokenKey)
+            }
+        }
+
+        let first = CloudModel(
+            id: testModelIdA, name: "First", provider: "Test",
+            apiURL: "https://legacy.example.test/v1/chat/completions", modelName: "first"
+        )
+        var second = first
+        second.id = testModelIdB
+        manager.models = [first, second]
+        testDefaults.set("https://legacy.example.test/v1", forKey: "llm_url")
+        XCTAssertTrue(KeychainHelper.save("legacy-test-key", forKey: KeychainHelper.defaultTokenKey))
+        XCTAssertEqual(manager.apiKey(for: first.id), "legacy-test-key")
+        XCTAssertEqual(manager.apiKey(for: second.id), "legacy-test-key")
+
+        XCTAssertTrue(manager.deleteApiKey(for: first.id))
+        XCTAssertEqual(manager.apiKey(for: first.id), "")
+        XCTAssertEqual(manager.apiKey(for: second.id), "legacy-test-key")
+    }
+
     // MARK: - 4. CloudLLMService 错误处理与参数校验
+
+    private final class SummaryAPIStub: URLProtocol {
+        override class func canInit(with request: URLRequest) -> Bool { true }
+        override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+
+        override func startLoading() {
+            guard let url = request.url else { return }
+            do {
+                let object: Any
+                if let body = request.httpBody {
+                    object = try JSONSerialization.jsonObject(with: body)
+                } else {
+                    let stream = try XCTUnwrap(request.httpBodyStream)
+                    stream.open()
+                    defer { stream.close() }
+                    object = try JSONSerialization.jsonObject(with: stream)
+                }
+                let payload = try XCTUnwrap(object as? [String: Any])
+                XCTAssertEqual(Set(payload.keys), ["messages", "model"])
+                XCTAssertEqual(payload["model"] as? String, "test-model")
+                var status = 200
+                let reply: String
+                switch url.lastPathComponent {
+                case "summary":
+                    let messages = try XCTUnwrap(payload["messages"] as? [[String: String]])
+                    XCTAssertEqual(messages.map { $0["role"] }, ["system", "user"])
+                    XCTAssertEqual(messages.first?["content"], "整理待办")
+                    XCTAssertTrue(messages.last?["content"]?.contains("周五发布") == true)
+                    reply = #"{"choices":[{"message":{"reasoning_content":"scratch","content":"周五发布"}}]}"#
+                case "probe":
+                    reply = #"{"choices":[{"message":{"content":[{"type":"reasoning","text":"scratch"},{"type":"text","text":"OK"}]}}]}"#
+                case "no-final-text":
+                    reply = #"{"choices":[{"message":{"reasoning_content":"scratch","content":null}}]}"#
+                case "html":
+                    reply = "<html>Sign In</html>"
+                default:
+                    status = 403
+                    reply = #"{"error":{"code":403,"message":"Model unavailable for this key"}}"#
+                }
+                let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil))
+                client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+                client?.urlProtocol(self, didLoad: Data(reply.utf8))
+                client?.urlProtocolDidFinishLoading(self)
+            } catch {
+                client?.urlProtocol(self, didFailWithError: error)
+            }
+        }
+
+        override func stopLoading() {}
+    }
+
+    private func summaryAPIModel(_ endpoint: String) -> CloudModel {
+        CloudModel(id: "test", name: "Test", provider: "Test",
+                   apiURL: "https://models.example/\(endpoint)", modelName: "test-model")
+    }
+
+    private func summaryAPIService() -> CloudLLMService {
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [SummaryAPIStub.self]
+        return CloudLLMService(session: URLSession(configuration: config))
+    }
+
+    func testSummaryAndConnectionUseProviderDefaultsAndOnlyReturnFinalText() async throws {
+        let service = summaryAPIService()
+        let summary = try await service.generateSummary(
+            transcript: "周五发布", model: summaryAPIModel("summary"), apiKey: "test", systemPrompt: "整理待办"
+        )
+        let probe = try await service.testConnection(model: summaryAPIModel("probe"), apiKey: "test")
+        XCTAssertEqual(summary, "周五发布")
+        XCTAssertEqual(probe, "OK")
+    }
+
+    func testConnectionRejectsMissingFinalTextMalformedRepliesAndHTTPFailures() async {
+        let service = summaryAPIService()
+        for endpoint in ["no-final-text", "html", "forbidden"] {
+            do {
+                _ = try await service.testConnection(model: summaryAPIModel(endpoint), apiKey: "test")
+                XCTFail("Unexpected success for \(endpoint)")
+            } catch let error as CloudLLMError {
+                switch (endpoint, error) {
+                case ("no-final-text", .emptyResponse), ("html", .parseError): break
+                case ("forbidden", .serverError(403, let detail)):
+                    XCTAssertEqual(detail, "Model unavailable for this key")
+                default: XCTFail("Unexpected error for \(endpoint): \(error)")
+                }
+            } catch {
+                XCTFail("Unexpected error for \(endpoint): \(error)")
+            }
+        }
+    }
 
     func testCloudLLMServiceParameterValidation() async {
         let service = CloudLLMService.shared
@@ -179,7 +424,7 @@ final class CloudModelTests: XCTestCase {
     // MARK: - 5. DatabaseManager 纪要持久化测试
 
     func testDatabaseManagerUpdateMeetingSummary() throws {
-        let db = DatabaseManager()
+        let db = DatabaseManager(dataDirectory: try makeTemporaryDatabaseDirectory())
         let testMeeting = Meeting.create(title: "纪要持久化测试会议")
         try db.createMeeting(testMeeting)
 
@@ -192,8 +437,5 @@ final class CloudModelTests: XCTestCase {
         XCTAssertNotNil(found, "刚刚插入并更新的会议应可检索到")
         XCTAssertEqual(found?.summary, summaryText, "存储的会议纪要必须能无损读取")
         XCTAssertEqual(found?.status, .completed, "会议状态应更新为 completed")
-
-        // 清理测试数据
-        try db.deleteMeeting(id: testMeeting.id)
     }
 }

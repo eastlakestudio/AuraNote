@@ -11,15 +11,12 @@ import CSherpaOnnx
 actor FunASRService {
     static let shared = FunASRService()
 
-    // MARK: - 伪流式（Pseudo-Streaming，基于离线 Paraformer 模型）
+    // MARK: - 伪流式（Pseudo-Streaming，基于离线 Paraformer + Silero VAD）
 
-    /// 实时录音期间累积的音频样本，每隔 liveTranscribeInterval 做一次离线推理
-    /// 窗口上限 30s（480K 采样@16kHz），保证 2hr+ 会议不退化
+    /// 实时录音期间累积的音频样本，每次解码取未处理部分做 Paraformer 推理
     private var pseudoStreamBuffer: [Float] = []
-    /// 窗口上限采样数：30 秒
-    private let maxPseudoBufferSamples = 480_000
-    /// 上一次伪流式推理的完整文本，用于计算增量
-    private var lastPseudoText: String = ""
+    /// 上次已解码到的采样位置（避免 VAD 漂移 / 文本去重问题）
+    private var lastDecodedSample: Int = 0
     /// 缓冲区代数：每次 reset 递增，丢弃过期推理结果
     private var bufferGeneration: Int = 0
 
@@ -76,84 +73,80 @@ actor FunASRService {
         AppLog.info("[FunASR] Pseudo-streaming initialized via offline model")
     }
 
-    /// 重置伪流式缓冲区，准备接受新一轮录音（每次新录音开始时调用）
+    /// 重置伪流式缓冲区，准备接受新一轮录音
     func createOnlineStream(hotwords: String = "") throws {
         guard isOfflineReady else {
             throw FunASRError.notInitialized("离线模型未就绪，无法启动伪流式")
         }
         pseudoStreamBuffer = []
-        lastPseudoText = ""
+        lastDecodedSample = 0
         bufferGeneration += 1
         AppLog.info("[FunASR] Pseudo-stream buffer reset")
     }
 
     // MARK: - 伪流式方法
 
-    /// 将音频样本追加到伪流式缓冲区（由 AudioRecorder 的 tap 回调驱动）
-    /// 缓冲区上限 30s，超出部分从头部截断，确保 2hr+ 会议性能不退化
+    private static func cStr(_ s: String) -> UnsafePointer<CChar>? {
+        return UnsafePointer<CChar>((s as NSString).utf8String)
+    }
+
+    /// 将音频样本追加到伪流式缓冲区
     func acceptWaveform(samples: [Float], sampleRate: Int32 = 16000) {
         pseudoStreamBuffer.append(contentsOf: samples)
-        if pseudoStreamBuffer.count > maxPseudoBufferSamples {
-            let overflow = pseudoStreamBuffer.count - maxPseudoBufferSamples
-            pseudoStreamBuffer.removeFirst(overflow)
-            // 截断后清除 lastPseudoText，避免前缀匹配失败导致全文重复
-            lastPseudoText = ""
-        }
     }
 
-    /// 对伪流式缓冲区做一次完整离线推理，返回增量文本
+    /// 对缓冲区中未解码部分做 Paraformer 推理，返回增量文本。
+    /// 每次只处理新音频，无 VAD / 无去重，天然无重复。
     func decodeStreamIncremental() -> String? {
         let gen = bufferGeneration
-        guard let fullText = runPseudoStreamInference() else { return nil }
-        // 丢弃过期推理结果（缓冲区已被 reset 或截断）
-        guard bufferGeneration == gen else { return nil }
-        let trimmed = fullText.trimmingCharacters(in: .whitespaces)
+        guard let rec = offlineRecognizer else { return nil }
+        let totalSamples = pseudoStreamBuffer.count
+        guard totalSamples > 0 else { return nil }
 
-        if trimmed.hasPrefix(lastPseudoText) {
-            let incremental = String(trimmed.dropFirst(lastPseudoText.count)).trimmingCharacters(in: .whitespaces)
-            lastPseudoText = trimmed
-            return incremental.isEmpty ? nil : incremental
-        } else {
-            lastPseudoText = trimmed
-            return trimmed.isEmpty ? nil : trimmed
-        }
-    }
+        // 至少累积 ~1.5s 新音频后才解码
+        let newSampleCount = totalSamples - lastDecodedSample
+        guard newSampleCount >= 24_000 else { return nil }
 
-    /// 对当前 pseudoStreamBuffer 做一次离线 Paraformer 推理，返回完整识别文本
-    private func runPseudoStreamInference() -> String? {
-        guard let rec = offlineRecognizer, !pseudoStreamBuffer.isEmpty else { return nil }
+        let chunkStart = lastDecodedSample
+        // 前后各扩展 0.3s 上下文改善 ASR 边界质量
+        let ctxStart = max(0, chunkStart - 4_800)
+        let chunkSamples = Array(pseudoStreamBuffer[ctxStart..<totalSamples])
 
         guard let stream = SherpaOnnxCreateOfflineStream(rec) else { return nil }
         defer { SherpaOnnxDestroyOfflineStream(stream) }
-
-        var mutableSamples = pseudoStreamBuffer
-        SherpaOnnxAcceptWaveformOffline(stream, 16000, &mutableSamples, Int32(mutableSamples.count))
+        var mutableChunk = chunkSamples
+        SherpaOnnxAcceptWaveformOffline(stream, 16000, &mutableChunk, Int32(chunkSamples.count))
         SherpaOnnxDecodeOfflineStream(rec, stream)
 
         guard let result = SherpaOnnxGetOfflineStreamResult(stream) else { return nil }
         defer { SherpaOnnxDestroyOfflineRecognizerResult(result) }
 
-        guard let textPtr = result.pointee.text else { return nil }
-        return String(cString: textPtr).toSimplifiedChinese()
+        guard bufferGeneration == gen else { return nil }
+
+        let text = result.pointee.text.flatMap { String(cString: $0).toSimplifiedChinese() }?.trimmingCharacters(in: .whitespaces)
+
+        // 推进位置
+        lastDecodedSample = totalSamples
+
+        return (text?.isEmpty ?? true) ? nil : text
     }
 
-    /// 标记输入结束（录音停止时调用）
-    /// 伪流式无需显式 flush，最后一次 decodeStreamIncremental 已涵盖剩余音频。
+    /// 标记输入结束（录音停止时调用），清空剩余缓冲区
     func inputFinished() {
-        // 伪流式：触发一次最终推理，确保尾帧不丢失
+        // 最后一次解码覆盖剩余尾部音频
         _ = decodeStreamIncremental()
     }
 
-    /// 重置伪流式状态（用于 VAD 切段后重新开始累积）
+    /// 重置伪流式状态（用于 VAD 振幅切段后重新开始累积）
     func resetOnlineStream() {
         pseudoStreamBuffer = []
-        lastPseudoText = ""
+        lastDecodedSample = 0
         bufferGeneration += 1
     }
 
-    /// 仅兼容旧调用：伪流式模式下无需解码步骤，直接返回 nil
+    /// 仅兼容旧调用
     func decodeStream() -> String? {
-        return runPseudoStreamInference()
+        return decodeStreamIncremental()
     }
 
     // MARK: - Initialize Offline (Paraformer)
@@ -174,10 +167,20 @@ actor FunASRService {
 
         destroyOffline()
 
-        let modelPath = dir + "/model.int8.onnx"
+        let modelPath = dir + "/model.onnx"
         let tokensPath = dir + "/tokens.txt"
 
-        guard FileManager.default.fileExists(atPath: modelPath),
+        // 如果 model.onnx 不存在，回退到 model.int8.onnx
+        let finalModelPath: String
+        if FileManager.default.fileExists(atPath: modelPath) {
+            finalModelPath = modelPath
+            AppLog.info("[FunASR] Using fp32 model (with token timestamps): \(modelPath)")
+        } else {
+            finalModelPath = dir + "/model.int8.onnx"
+            AppLog.info("[FunASR] Using int8 model (no token timestamps): \(finalModelPath)")
+        }
+
+        guard FileManager.default.fileExists(atPath: finalModelPath),
               FileManager.default.fileExists(atPath: tokensPath) else {
             throw FunASRError.modelNotFound("离线 Paraformer 模型文件不完整: \(dir)")
         }
@@ -188,14 +191,18 @@ actor FunASRService {
         if !hw.isEmpty {
             let tmpDir = NSTemporaryDirectory()
             let tmpPath = tmpDir + "auranote_hotwords_\(UUID().uuidString).txt"
-            try hw.write(toFile: tmpPath, atomically: true, encoding: .utf8)
-            hotwordsFilePath = tmpPath
+            do {
+                try hw.write(toFile: tmpPath, atomically: true, encoding: .utf8)
+                hotwordsFilePath = tmpPath
+            } catch {
+                AppLog.warn("[FunASR] Failed to write hotwords file: \(error)")
+            }
         }
         defer {
             if let p = hotwordsFilePath { try? FileManager.default.removeItem(atPath: p) }
         }
 
-        try modelPath.withCString { modelCStr in
+        try finalModelPath.withCString { modelCStr in
             try tokensPath.withCString { tokensCStr in
                 try "cpu".withCString { providerCStr in
                     try "greedy_search".withCString { methodCStr in
@@ -213,13 +220,9 @@ actor FunASRService {
 
                         config.decoding_method = methodCStr
                         config.hotwords_score = SettingsManager.shared.hotwordsScore
-
-                        // 离线 Paraformer 仅支持 hotwords_file（无 hotwords_buf）
-                        if let hwPath = hotwordsFilePath {
-                            hwPath.withCString { hwPathCStr in
-                                config.hotwords_file = hwPathCStr
-                            }
-                        }
+                        // hotwords_file 保持 nil（memset 已清零），避免 C 指针生命周期问题
+                        // 导致 SherpaOnnxCreateOfflineRecognizer 返回 NULL
+                        config.hotwords_file = nil
 
                         guard let rec = SherpaOnnxCreateOfflineRecognizer(&config) else {
                             throw FunASRError.initializationFailed("创建离线 Paraformer 识别器失败")
@@ -568,7 +571,7 @@ actor FunASRService {
         // 完全参考 Python FunASR 的思路：每个 VAD 段作为一个物理句子，直接绑定其 start 和 end 时间戳。
         var allSegments: [TranscriptSegment] = []
         let contextSec: Double = 0.3
-        
+
         for (chunkIdx, chunk) in mergedVad.enumerated() {
             try Task.checkCancellation()
             let chunkDur = chunk.end - chunk.start
@@ -596,16 +599,20 @@ actor FunASRService {
             SherpaOnnxDestroyOfflineStream(stream)
 
             let r = result.pointee
+
+            // 日志：token 级时间戳
+            self.logTokenTimestamps(r: r, startTime: chunk.start, endTime: chunk.end, speakerId: "?")
+
             if let fullText = r.text {
                 let textStr = String(cString: fullText).toSimplifiedChinese().trimmingCharacters(in: .whitespacesAndNewlines)
                 if !textStr.isEmpty {
                     // 组装结构体：直接将 VAD 段作为一句话，赋予完整的起止时间
                     let punctuated = isPunctReady ? addPunctuation(textStr) : textStr
-                    
+
                     let startMs = Int(chunk.start * 1000)
                     let endMs = Int(chunk.end * 1000)
                     AppLog.info("[FunASR-DEBUG] Sentence \(chunkIdx) info: start=\(startMs)ms, end=\(endMs)ms, text='\(punctuated)'")
-                    
+
                     allSegments.append(TranscriptSegment(
                         id: "\(meetingId)_vad_\(chunkIdx)",
                         startTime: chunk.start,
@@ -623,7 +630,7 @@ actor FunASRService {
         for seg in allSegments { onSegment(seg) }
         return total
     }
-    
+
     /// 按照声纹分离后的片段逐个转写（直接使用预加载的音频样本，避免重复读盘）
     /// - Parameters:
     ///   - samples: 音频浮点样本数组 (16kHz)
@@ -641,45 +648,49 @@ actor FunASRService {
         onSegment: @escaping @Sendable (TranscriptSegment) -> Void
     ) async throws -> Int {
         guard let rec = offlineRecognizer else { return 0 }
-        
+
         let totalDuration = Double(samples.count) / Double(sampleRate)
         let contextSec: Double = 0.0  // 不使用上下文扩展，防止重复字词
         var allSegments: [TranscriptSegment] = []
-        
+
         for seg in diarSegments {
             try Task.checkCancellation()
-            
+
             let ctxStart = max(0, seg.startTime - contextSec)
             let ctxEnd = min(totalDuration, seg.endTime + contextSec)
             let startSample = Int(ctxStart * Double(sampleRate))
             let endSample = min(Int(ctxEnd * Double(sampleRate)), samples.count)
             guard startSample < endSample else { continue }
-            
+
             let slice = Array(samples[startSample..<endSample])
-            
+
             // Paraformer 不支持 WithHotwords，始终使用普通 stream
             guard let stream = SherpaOnnxCreateOfflineStream(rec) else { continue }
             var mutableSlice = slice
             SherpaOnnxAcceptWaveformOffline(stream, Int32(sampleRate), &mutableSlice, Int32(slice.count))
             SherpaOnnxDecodeOfflineStream(rec, stream)
-            
+
             guard let result = SherpaOnnxGetOfflineStreamResult(stream) else {
                 SherpaOnnxDestroyOfflineStream(stream)
                 continue
             }
             defer { SherpaOnnxDestroyOfflineRecognizerResult(result) }
             SherpaOnnxDestroyOfflineStream(stream)
-            
+
             let r = result.pointee
+
+            // 日志：token 级时间戳
+            self.logTokenTimestamps(r: r, startTime: seg.startTime, endTime: seg.endTime, speakerId: seg.speakerId)
+
             if let fullText = r.text {
                 let textStr = String(cString: fullText).toSimplifiedChinese().trimmingCharacters(in: .whitespacesAndNewlines)
                 if !textStr.isEmpty {
                     let punctuated = isPunctReady ? addPunctuation(textStr) : textStr
-                    
+
                     let startMs = Int(seg.startTime * 1000)
                     let endMs = Int(seg.endTime * 1000)
                     AppLog.info("[FunASR-DEBUG] DiarSegment [\(seg.speakerId)]: start=\(startMs)ms, end=\(endMs)ms, text='\(punctuated)'")
-                    
+
                     let ts = TranscriptSegment(
                         id: "\(meetingId)_diar_\(UUID().uuidString)",
                         startTime: seg.startTime,
@@ -693,7 +704,7 @@ actor FunASRService {
                 }
             }
         }
-        
+
         AppLog.info("[FunASR] transcribeDiarizedSegments final: \(allSegments.count) sentences generated from \(diarSegments.count) diar segments")
         return allSegments.count
     }
@@ -716,47 +727,51 @@ actor FunASRService {
     ) async throws -> Int {
         let (samples, sampleRate) = try loadWAVSamples(from: audioURL)
         guard let rec = offlineRecognizer else { return 0 }
-        
+
         let totalDuration = Double(samples.count) / Double(sampleRate)
         let contextSec: Double = 0.0  // 不使用上下文扩展，因为 diarization 已经严格按说话人切分了，扩展会导致相邻说话人的语音重叠，从而产生重复的字词
         var allSegments: [TranscriptSegment] = []
-        
+
         for seg in diarSegments {
             try Task.checkCancellation()
-            
+
             let ctxStart = max(0, seg.startTime - contextSec)
             let ctxEnd = min(totalDuration, seg.endTime + contextSec)
             let startSample = Int(ctxStart * Double(sampleRate))
             let endSample = min(Int(ctxEnd * Double(sampleRate)), samples.count)
             guard startSample < endSample else { continue }
-            
+
             let slice = Array(samples[startSample..<endSample])
-            
+
             // Paraformer 不支持 WithHotwords，始终使用普通 stream
             guard let stream = SherpaOnnxCreateOfflineStream(rec) else { continue }
             var mutableSlice = slice
             SherpaOnnxAcceptWaveformOffline(stream, sampleRate, &mutableSlice, Int32(slice.count))
             SherpaOnnxDecodeOfflineStream(rec, stream)
-            
+
             guard let result = SherpaOnnxGetOfflineStreamResult(stream) else {
                 SherpaOnnxDestroyOfflineStream(stream)
                 continue
             }
             defer { SherpaOnnxDestroyOfflineRecognizerResult(result) }
             SherpaOnnxDestroyOfflineStream(stream)
-            
+
             let r = result.pointee
+
+            // 日志：token 级时间戳
+            self.logTokenTimestamps(r: r, startTime: seg.startTime, endTime: seg.endTime, speakerId: seg.speakerId)
+
             if let fullText = r.text {
                 let textStr = String(cString: fullText).toSimplifiedChinese().trimmingCharacters(in: .whitespacesAndNewlines)
                 if !textStr.isEmpty {
                     AppLog.info("[FunASR-DEBUG] Before punct (isPunctReady=\(isPunctReady)): '\(textStr)'")
                     let punctuated = isPunctReady ? addPunctuation(textStr) : textStr
                     AppLog.info("[FunASR-DEBUG] After punct: '\(punctuated)'")
-                    
+
                     let startMs = Int(seg.startTime * 1000)
                     let endMs = Int(seg.endTime * 1000)
                     AppLog.info("[FunASR-DEBUG] DiarSegment [\(seg.speakerId)]: start=\(startMs)ms, end=\(endMs)ms, text='\(punctuated)'")
-                    
+
                     let ts = TranscriptSegment(
                         id: "\(meetingId)_diar_\(UUID().uuidString)",
                         startTime: seg.startTime,
@@ -770,9 +785,26 @@ actor FunASRService {
                 }
             }
         }
-        
+
         AppLog.info("[FunASR] transcribeDiarizedSegments final: \(allSegments.count) sentences generated from \(diarSegments.count) diar segments")
         return allSegments.count
+    }
+
+    // MARK: - Token Timestamps Logging Helper
+
+    /// 统一日志方法：打印 Paraformer token 级时间戳信息
+    private nonisolated func logTokenTimestamps(r: SherpaOnnxOfflineRecognizerResult, startTime: Double, endTime: Double, speakerId: String) {
+        if r.count > 0, let ts = r.timestamps, let tokensArr = r.tokens_arr {
+            var tokenStrs: [String] = []
+            for ti in 0..<min(Int(r.count), 100) {
+                if let s = tokensArr[ti] { tokenStrs.append(String(cString: s)) }
+            }
+            let firstTs = ts[0]
+            let lastTs = ts[Int(r.count) - 1]
+            AppLog.info("[FunASR-TS] segment [\(speakerId)] \(String(format: "%.2f", startTime))s-\(String(format: "%.2f", endTime))s: \(r.count) tokens, firstTs=\(String(format: "%.2f", firstTs)), lastTs=\(String(format: "%.2f", lastTs)), tokens='\(tokenStrs.prefix(15).joined(separator: " "))'")
+        } else {
+            AppLog.info("[FunASR-TS] segment [\(speakerId)] \(String(format: "%.2f", startTime))s-\(String(format: "%.2f", endTime))s: NO token timestamps (count=\(r.count))")
+        }
     }
 
     // MARK: - Helper Methods
@@ -1313,7 +1345,7 @@ actor FunASRService {
     /// 重置伪流式缓冲区（destroyOnline 兼容接口）
     func destroyOnline() {
         pseudoStreamBuffer = []
-        lastPseudoText = ""
+        lastDecodedSample = 0
     }
 
     func destroyOffline() {

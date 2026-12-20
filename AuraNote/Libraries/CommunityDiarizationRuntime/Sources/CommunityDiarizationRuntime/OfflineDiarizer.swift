@@ -1,0 +1,5 @@
+import FluidAudio
+
+public typealias CommunityOfflineManager = OfflineDiarizerManager
+public typealias CommunityOfflineModels = OfflineDiarizerModels
+public typealias CommunityOfflineError = OfflineDiarizationError

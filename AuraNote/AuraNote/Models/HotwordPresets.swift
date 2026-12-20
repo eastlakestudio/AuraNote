@@ -8,6 +8,25 @@ struct HotwordCategory: Identifiable, Hashable, Codable {
     var wordsString: String {
         words.joined(separator: " ")
     }
+
+    private struct BundledName: Decodable {
+        let id: String
+        let name: String
+        let englishName: String
+    }
+
+    private static let bundledNames: [String: BundledName] = {
+        guard let url = Bundle.main.url(forResource: "hotword_presets", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let names = try? JSONDecoder().decode([BundledName].self, from: data) else { return [:] }
+        return Dictionary(names.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    }()
+
+    func displayName(inEnglish: Bool) -> String {
+        // A user can rename a bundled group while keeping its ID.
+        guard inEnglish, let bundled = Self.bundledNames[id], name == bundled.name else { return name }
+        return bundled.englishName
+    }
 }
 
 @MainActor

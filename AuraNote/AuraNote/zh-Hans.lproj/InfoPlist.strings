@@ -1,3 +1,5 @@
 /* Chinese localization for Info.plist */
-CFBundleDisplayName = "声纪";
-CFBundleName = "声纪";
+CFBundleDisplayName = "听纪";
+CFBundleName = "听纪";
+NSMicrophoneUsageDescription = "听纪需要访问麦克风以录制会议音频。";
+NSSpeechRecognitionUsageDescription = "听纪使用本机语音识别将会议录音转换为文字。";

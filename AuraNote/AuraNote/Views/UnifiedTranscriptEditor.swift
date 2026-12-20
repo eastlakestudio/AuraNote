@@ -14,53 +14,48 @@ class SegmentFrameCache {
 
 struct UnifiedTranscriptEditor: View {
     @Binding var segments: [TranscriptSegment]
-    @Binding var filterSpeaker: String?
+    @Binding var filterSpeaker: MeetingSpeakerIdentity?
     @Binding var activeSegmentId: String?
-    @Binding var meetingAttendees: String
     @Binding var scrollToId: String?
+    let speakerNames: MeetingSpeakerNames
     var searchQuery: String = ""
     var flashSegmentId: String? = nil
     var onFlashDone: (() -> Void)? = nil
-    var contacts: [String] = []
     var onPlaySegment: ((TranscriptSegment) -> Void)?
-    var onSpeakerChanged: ((String, String) -> Void)?
+    var onAssignSpeaker: (String) -> Void
     var onTextChanged: ((String, String) -> Void)?
+    var onReplaceSegments: ([String], [TranscriptSegment]) -> Bool
 
     @State private var frameCache = SegmentFrameCache()
     @State private var scrollViewHeight: CGFloat = 0
 
-    private var attendeeList: [String] {
-        if meetingAttendees.isEmpty { return [] }
-        return meetingAttendees.split(separator: " ").map(String.init)
-    }
-
-    private var allSpeakers: [String] {
-        var seen = Set<String>()
-        return segments.map { $0.speakerLabel }.filter { seen.insert($0).inserted }
-    }
-
     private let speakerColors: [Color] = [.purple, .blue, .orange, .green, .pink, .teal, .indigo, .mint, .cyan, .brown, .yellow]
 
-    private func colorForSpeaker(_ name: String) -> Color {
-        if name == "?" { return .gray }
-        guard let idx = allSpeakers.firstIndex(of: name) else { return .gray }
-        return speakerColors[idx % speakerColors.count]
+    private var speakerColorIndices: [MeetingSpeakerIdentity: Int] {
+        var indices = [MeetingSpeakerIdentity: Int]()
+        for segment in segments {
+            let speaker = speakerNames.identity(label: segment.speakerLabel, contactID: segment.contactId, manual: segment.isManualEdit)
+            if speaker.label != "?", indices[speaker] == nil { indices[speaker] = indices.count }
+        }
+        return indices
     }
 
     private var displayedSegments: [(Int, TranscriptSegment)] {
         segments.filter { $0.isFinal }.enumerated().compactMap { idx, seg in
-            if let filter = filterSpeaker, seg.speakerLabel != filter { return nil }
+            if let filter = filterSpeaker, speakerNames.identity(label: seg.speakerLabel, contactID: seg.contactId, manual: seg.isManualEdit) != filter { return nil }
             return (idx, seg)
         }
     }
 
     var body: some View {
+        let visibleRows = displayedSegments
         VStack(spacing: 0) {
-            if let filter = filterSpeaker {
+            if filterSpeaker != nil, let first = visibleRows.first?.1 {
+                let label = speakerNames.name(label: first.speakerLabel, contactID: first.contactId, manual: first.isManualEdit)
                 HStack {
                     Image(systemName: "line.3.horizontal.decrease.circle.fill")
                         .foregroundStyle(.purple)
-                    Text(String(format: loc("filter_prefix"), filter)).font(.subheadline).foregroundStyle(.purple)
+                    Text(String(format: loc("filter_prefix"), label == "?" ? loc("unassigned_speaker") : label)).font(.subheadline).foregroundStyle(.purple)
                     Spacer()
                     Button { filterSpeaker = nil } label: {
                         Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
@@ -73,7 +68,9 @@ struct UnifiedTranscriptEditor: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
-                        ForEach(displayedSegments, id: \.1.id) { displayedIdx, seg in
+                        let colors = speakerColorIndices
+                        ForEach(visibleRows, id: \.1.id) { displayedIdx, seg in
+                            let identity = speakerNames.identity(label: seg.speakerLabel, contactID: seg.contactId, manual: seg.isManualEdit)
                             TranscriptRow(
                                 segment: seg,
                                 index: displayedIdx + 1,
@@ -81,29 +78,30 @@ struct UnifiedTranscriptEditor: View {
                                 isActive: seg.id == activeSegmentId,
                                 searchQuery: searchQuery,
                                 flashSegmentId: flashSegmentId,
-                                existingSpeakers: allSpeakers.filter { $0 != seg.speakerLabel },
-                                attendees: attendeeList,
-                                speakerColor: colorForSpeaker(seg.speakerLabel),
+                                speakerName: speakerNames.name(label: seg.speakerLabel, contactID: seg.contactId, manual: seg.isManualEdit),
+                                speakerColor: identity.label == "?" ? .secondary : speakerColors[(colors[identity] ?? 0) % speakerColors.count],
                                 onTextChange: { newText in
                                     if let si = segments.firstIndex(where: { $0.id == seg.id }) {
                                         segments[si].text = newText
                                         onTextChanged?(seg.id, newText)
                                     }
                                 },
-                                onSpeakerChange: { newSpeaker in
-                                    onSpeakerChanged?(seg.id, newSpeaker)
-                                },
+                                onAssignSpeaker: { onAssignSpeaker(seg.id) },
                                 onMergeUp: {
                                     if let si = segments.firstIndex(where: { $0.id == seg.id }) {
                                         mergeUp(si)
                                     }
                                 },
-                                onSplitAfter: { textAfter in
-                                    if let si = segments.firstIndex(where: { $0.id == seg.id }) {
-                                        splitAfter(si, text: textAfter)
-                                    }
+                                onSplitAfter: { firstText, secondText in
+                                    guard let index = segments.firstIndex(where: { $0.id == seg.id }),
+                                          let (first, second) = segments[index].split(
+                                              firstText: firstText, secondText: secondText
+                                          ),
+                                          onReplaceSegments([seg.id], [first, second]) else { return false }
+                                    segments.replaceSubrange(index...index, with: [first, second])
+                                    return true
                                 },
-                                onPlay: { onPlaySegment?(seg) },
+                                onPlay: onPlaySegment.map { play in { play(seg) } },
                                 onFlashDone: { onFlashDone?() }
                             )
                             .id(seg.id)
@@ -117,7 +115,7 @@ struct UnifiedTranscriptEditor: View {
                             )
                             
                             // 淡分割线（非最后一项）
-                            if displayedIdx != displayedSegments.last?.0 {
+                            if displayedIdx != visibleRows.last?.0 {
                                 Rectangle()
                                     .fill(Color.secondary.opacity(0.12))
                                     .frame(height: 1)
@@ -170,28 +168,19 @@ struct UnifiedTranscriptEditor: View {
         .background(Color(nsColor: .textBackgroundColor))
     }
 
-    private func splitAfter(_ idx: Int, text: String) {
-        guard idx < segments.count else { return }
-        let seg = segments[idx]
-        // 基于文本长度比例估算新段时长，最少 1 秒
-        let totalLen = max(1, seg.text.count + text.count)
-        let estimatedDuration = max(1.0, Double(text.count) / Double(totalLen) * (seg.endTime - seg.startTime))
-        segments.insert(TranscriptSegment(
-            id: UUID().uuidString, startTime: seg.endTime, endTime: seg.endTime + estimatedDuration,
-            text: text, speakerLabel: seg.speakerLabel, contactId: seg.contactId, isFinal: true
-        ), at: idx + 1)
-    }
-
     private func mergeUp(_ idx: Int) {
         guard idx > 0 else { return }
         let prev = segments[idx - 1], curr = segments[idx]
-        guard prev.speakerLabel == curr.speakerLabel else { return }
-        segments[idx - 1] = TranscriptSegment(
-            id: prev.id, startTime: prev.startTime, endTime: curr.endTime,
+        guard speakerNames.identity(label: prev.speakerLabel, contactID: prev.contactId, manual: prev.isManualEdit) ==
+                speakerNames.identity(label: curr.speakerLabel, contactID: curr.contactId, manual: curr.isManualEdit) else { return }
+        let merged = TranscriptSegment(
+            id: prev.id, startTime: prev.startTime, endTime: max(prev.endTime, curr.endTime),
             text: prev.text.isEmpty ? curr.text : prev.text + " " + curr.text,
-            speakerLabel: prev.speakerLabel, contactId: prev.contactId, isFinal: true
+            speakerLabel: prev.speakerLabel, contactId: prev.contactId, isFinal: true,
+            isManualEdit: prev.isManualEdit || curr.isManualEdit
         )
-        segments.remove(at: idx)
+        guard onReplaceSegments([prev.id, curr.id], [merged]) else { return }
+        segments.replaceSubrange((idx - 1)...idx, with: [merged])
     }
 }
 
@@ -202,25 +191,23 @@ struct TranscriptRow: View {
     let isActive: Bool
     let searchQuery: String
     let flashSegmentId: String?
-    let existingSpeakers: [String]
-    let attendees: [String]
+    let speakerName: String
     let speakerColor: Color
     var onTextChange: (String) -> Void
-    var onSpeakerChange: (String) -> Void
+    var onAssignSpeaker: () -> Void
     var onMergeUp: () -> Void
-    var onSplitAfter: (String) -> Void
+    var onSplitAfter: (String, String) -> Bool
     var onPlay: (() -> Void)?
     var onFlashDone: (() -> Void)?
 
     @State private var editText: String
-    @State private var showRenamePopover = false
-    @State private var newSpeakerName = ""
+    @State private var failedSplitDraft: String?
     @State private var skipNextNewlineCheck = false
     @State private var isEditing = false          // 编辑模式开关（与 FocusState 分离，避免 LazyVStack 中 focus 失效）
     @FocusState private var isTextFieldFocused: Bool
-    @State private var textHeight: CGFloat = 20
     @State private var isHovered = false
     @State private var flashOpacity: Double = 0
+    @State private var editorHeight: CGFloat = 36
 
     private var isSearchMatch: Bool {
         guard !searchQuery.isEmpty else { return false }
@@ -232,11 +219,18 @@ struct TranscriptRow: View {
         return segment.id == fid
     }
 
-    init(segment: TranscriptSegment, index: Int, isFirst: Bool, isActive: Bool, searchQuery: String = "", flashSegmentId: String? = nil, existingSpeakers: [String], attendees: [String], speakerColor: Color, onTextChange: @escaping (String) -> Void, onSpeakerChange: @escaping (String) -> Void, onMergeUp: @escaping () -> Void, onSplitAfter: @escaping (String) -> Void, onPlay: (() -> Void)? = nil, onFlashDone: (() -> Void)? = nil) {
+    /// 根据文本行数估算 TextEditor 高度（字体 17pt + 行间距 6pt ≈ 23pt/行 + 内边距）
+    private var estimatedTextEditorHeight: CGFloat {
+        let lineCount = max(1, editText.components(separatedBy: "\n").count)
+        return CGFloat(lineCount) * 23 + 16
+    }
+
+    init(segment: TranscriptSegment, index: Int, isFirst: Bool, isActive: Bool, searchQuery: String = "", flashSegmentId: String? = nil, speakerName: String, speakerColor: Color, onTextChange: @escaping (String) -> Void, onAssignSpeaker: @escaping () -> Void, onMergeUp: @escaping () -> Void, onSplitAfter: @escaping (String, String) -> Bool, onPlay: (() -> Void)? = nil, onFlashDone: (() -> Void)? = nil) {
         self.segment = segment; self.index = index; self.isFirst = isFirst; self.isActive = isActive
         self.searchQuery = searchQuery; self.flashSegmentId = flashSegmentId
-        self.existingSpeakers = existingSpeakers; self.attendees = attendees; self.speakerColor = speakerColor
-        self.onTextChange = onTextChange; self.onSpeakerChange = onSpeakerChange
+        self.speakerName = speakerName
+        self.speakerColor = speakerColor
+        self.onTextChange = onTextChange; self.onAssignSpeaker = onAssignSpeaker
         self.onMergeUp = onMergeUp; self.onSplitAfter = onSplitAfter; self.onPlay = onPlay
         self.onFlashDone = onFlashDone
         self._editText = State(initialValue: segment.text)
@@ -252,47 +246,19 @@ struct TranscriptRow: View {
                     .padding(.vertical, 1)
                     .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
             
-                Button(action: { onPlay?() }) {
-                    Image(systemName: "play.circle.fill").font(.caption).foregroundStyle(.blue)
-                }.buttonStyle(.plain).help(loc("play"))
+                if let onPlay {
+                    Button(action: onPlay) {
+                        Image(systemName: "play.circle.fill").font(.caption).foregroundStyle(.blue)
+                    }
+                    .buttonStyle(.plain)
+                    .help(loc("play"))
+                }
             
                 Text(segment.formattedTimeRange)
                     .font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary)
 
-                Menu {
-                    let otherAttendees = attendees.filter { $0 != segment.speakerLabel }
-                    if !otherAttendees.isEmpty {
-                        Section(loc("attendees_section")) {
-                            ForEach(otherAttendees, id: \.self) { person in
-                                Button(person) { onSpeakerChange(person) }
-                            }
-                        }
-                    }
-                    let otherSpeakers = existingSpeakers.filter { !attendees.contains($0) }
-                    if !otherSpeakers.isEmpty {
-                        Section(loc("other_speakers")) {
-                            ForEach(otherSpeakers, id: \.self) { s in Button(s) { onSpeakerChange(s) } }
-                        }
-                    }
-                    Divider()
-                    Button(loc("new_ellipsis")) { newSpeakerName = ""; showRenamePopover = true }
-                } label: {
-                    Text(String(segment.speakerLabel.prefix(10)))
-                        .font(.caption).fontWeight(.semibold).foregroundStyle(.white)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .background(speakerColor, in: Capsule())
-                }
-                .menuStyle(.button).buttonStyle(.plain)
-                .popover(isPresented: $showRenamePopover) {
-                    VStack(spacing: 8) {
-                        Text(loc("new_speaker")).font(.caption).foregroundStyle(.secondary)
-                        TextField(loc("name"), text: $newSpeakerName).textFieldStyle(.roundedBorder).onSubmit { confirmRename() }
-                        HStack {
-                            Spacer(); Button(loc("cancel")) { showRenamePopover = false }
-                            Button(loc("confirm")) { confirmRename() }.buttonStyle(.borderedProminent)
-                        }
-                    }.padding().frame(width: 200)
-                }
+                MeetingSpeakerButton(label: speakerName, tint: speakerColor, action: onAssignSpeaker)
+                    .disabled(segment.isPlaceholder)
 
                 Spacer()
 
@@ -344,14 +310,26 @@ struct TranscriptRow: View {
                             .padding(.vertical, 2)
                             .textSelection(.enabled)
                     } else {
-                        TextField("", text: $editText, axis: .vertical)
-                            .textFieldStyle(.plain)
+                        TextEditor(text: $editText)
                             .font(.body)
                             .lineSpacing(6)
-                            .lineLimit(1...100)
                             .focused($isTextFieldFocused)
-                            .padding(.vertical, 2)
-                            .onSubmit { commitEdit() }
+                            #if os(macOS)
+                            .onExitCommand(perform: commitEdit)
+                            #endif
+                            .frame(minHeight: editorHeight, maxHeight: max(editorHeight, 300))
+                            .scrollContentBackground(.hidden)
+                            .padding(.vertical, 1)
+                            .padding(.horizontal, 2)
+                            .background(Color.clear)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 4)
+                                    .stroke(Color.blue.opacity(0.3), lineWidth: 1)
+                            )
+                            .onAppear {
+                                // 初始隐藏 focus ring，用自定义边框代替
+                                isTextFieldFocused = true
+                            }
                     }
                 }
                 Spacer().frame(width: 28)  // 留出合并按钮区域空间
@@ -359,19 +337,40 @@ struct TranscriptRow: View {
         }
         .padding(.horizontal, 8).padding(.vertical, 4)
         .onChange(of: editText) { _, newValue in
-            // When typing, if a newline is entered, split the segment
             if isEditing {
+                // 根据文本行数自适应编辑器高度（+1 行余量防止边框挤压缩行）
+                let lines = newValue.components(separatedBy: "\n")
+                var totalLines = 1
+                for line in lines {
+                    let charCount = Double(line.count)
+                    let wrapLines = max(1, Int(ceil(charCount / 45.0)))
+                    totalLines += wrapLines
+                }
+                editorHeight = max(36, CGFloat(totalLines) * 23 + 12)
+
                 if skipNextNewlineCheck { skipNextNewlineCheck = false; return }
+                failedSplitDraft = nil
+                // TextEditor 按 Enter → 插入 \n
+                // 检测到 \n 说明用户按了 Enter 或粘贴了包含换行的文本
                 if newValue.contains("\n") {
                     let parts = newValue.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
-                    editText = parts[safe: 0] ?? ""
-                    onSplitAfter(parts[safe: 1] ?? "")
-                    isEditing = false
-                    isTextFieldFocused = false
+                    let firstPart = parts[safe: 0] ?? ""
+                    let secondPart = parts[safe: 1] ?? ""
+                    let trimmedSecond = secondPart.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if trimmedSecond.isEmpty {
+                        onTextChange(firstPart)
+                        editText = firstPart
+                    } else if onSplitAfter(firstPart, trimmedSecond) {
+                        editText = firstPart
+                    } else {
+                        failedSplitDraft = newValue
+                    }
                 }
             }
         }
         .contextMenu {
+            Button(speakerText("指定发言人…", "Assign speaker…"), action: onAssignSpeaker)
+                .disabled(segment.isPlaceholder)
             Button {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(segment.text, forType: .string)
@@ -402,7 +401,6 @@ struct TranscriptRow: View {
         .onChange(of: flashSegmentId) { _, newId in
             if newId == segment.id { triggerFlash() }
         }
-        .onAppear { }
     }
     private func formatTime(_ t: Double) -> String {
         let m = Int(t)/60, s = Int(t)%60; return String(format: "%02d:%02d", m, s)
@@ -427,10 +425,7 @@ struct TranscriptRow: View {
         if m > 0 { return String(format: loc("duration_min_sec"), m, s) }
         return String(format: loc("duration_sec_only"), s)
     }
-    private func confirmRename() {
-        let name = newSpeakerName.trimmingCharacters(in: .whitespaces)
-        if !name.isEmpty { onSpeakerChange(name); showRenamePopover = false }
-    }
+
 
     /// 进入编辑模式
     private func enterEditMode() {
@@ -443,6 +438,7 @@ struct TranscriptRow: View {
 
     /// 提交编辑（保存文本并退出编辑模式）
     private func commitEdit() {
+        guard editText != failedSplitDraft else { return }
         if editText != segment.text {
             onTextChange(editText)
         }

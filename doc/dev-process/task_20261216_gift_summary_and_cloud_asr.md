@@ -1,0 +1,24 @@
+# 任务清单：去掉下载赠送、升级全球直连云端转写与新增官方 AI 纪要
+
+- [x] **阶段 0：设计与实施方案**
+  - [x] 梳理去掉下载赠送、云端转写直连与 AI 纪要两档引擎全链路改动点
+  - [x] 绘制 UI 草稿并通过 `macos-native-ui-design` 技能审阅
+  - [x] 编写实施方案 `doc/dev-process/plan_20261216_gift_summary_and_cloud_asr.md`
+- [x] **阶段 1：云端网关改造（`scanMan/cloud/worker/`）**
+  - [x] `speech-jws.js` 将 `auranote.defaultWelcomeSeconds` 设为 `0`（不影响 VoxNotes 与存量余额）
+  - [x] `voxnotes-lease-route.js` & `speech-gateway.js` 扩展支持 `/api/auranote/account/ephemeral/lease` 与 `/settle`（复用 `auranote-accounts-v1`，支持 `transcribe` 与 `summary`）
+  - [x] 更新并运行 `selftest-speech-gateway.mjs` 与 `selftest-voxnotes-ephemeral-lease.mjs`
+- [x] **阶段 2：客户端去掉下载赠送与全球直连基础设施**
+  - [x] 修改 `CloudQuotaStoreSheet.swift`、`SettingsCloudEngineCard.swift`、`CloudQuotaModels.swift`、`TranscriptionEngine.swift`
+  - [x] 新增 `Models/SummaryEngineModels.swift`、`Services/DirectEphemeralProviderClient.swift`
+  - [x] 扩展 `CloudQuotaGatewayClient.swift`、升级 `HostedMAITranscriptionClient.swift`（海外直连 OpenRouter MAI）、补齐 `DashScopeQwenASRService.swift` `X-DashScope-SSE: disable` 与 `OfficialCloudTranscriptionService.swift` 自定义代理透传
+- [x] **阶段 3：官方内置 AI 纪要整理服务与 UI**
+  - [x] 新增 `Services/OfficialHostedSummaryService.swift` 并更新 `CloudModelManager.swift`
+  - [x] 新增 `Views/SettingsSummaryEngineSection.swift` 并接入 `SettingsView.swift`
+  - [x] 更新 `Views/MeetingSummarySheet.swift` 支持官方内置与 BYOK 两档纪要生成与余额不足直达充值页
+- [x] **阶段 4：官网与文档同步**
+  - [x] 同步更新 `index.html`、`PRIVACY.md`、`PRIVACY.html`、`AppStore/2.0.0/*`、`README.md`、`prd.md`
+- [x] **阶段 5：单元测试、编译验证与实机窗口核验**
+  - [x] 补充/更新 `AuraNoteTests` 单元测试并执行 `xcodebuild test`（33/33 通过）
+  - [x] 启动 Debug 应用实机截屏核验 `CloudQuotaStoreSheet` 窗口视觉效果
+  - [x] 编写并保存 `doc/dev-process/walkthrough_20261216_gift_summary_and_cloud_asr.md`

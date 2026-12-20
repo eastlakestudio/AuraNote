@@ -1,0 +1,85 @@
+{
+  "identifier" : "A8D2F1E0",
+  "nonRenewingSubscriptions" : [
+
+  ],
+  "products" : [
+    {
+      "displayPrice" : "3.99",
+      "familyShareable" : false,
+      "internalID" : "AURA_QUOTA_5H",
+      "localizations" : [
+        {
+          "description" : "5 hours of cloud transcription (no expiry).",
+          "displayName" : "5-Hour Cloud Transcription",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "补充 5 小时官方云端高精语音转写，按有效人声计秒，永不过期。",
+          "displayName" : "5 小时云端高精转写包",
+          "locale" : "zh_CN"
+        }
+      ],
+      "productID" : "AuraNote.5H",
+      "referenceName" : "AuraNote Cloud Transcription - 5 Hours",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "12.99",
+      "familyShareable" : false,
+      "internalID" : "AURA_QUOTA_20H",
+      "localizations" : [
+        {
+          "description" : "20 hours of cloud transcription (no expiry).",
+          "displayName" : "20-Hour Cloud Transcription",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "补充 20 小时官方云端高精语音转写，高频会议优选，永不过期。",
+          "displayName" : "20 小时云端高精转写包",
+          "locale" : "zh_CN"
+        }
+      ],
+      "productID" : "AuraNote.20H",
+      "referenceName" : "AuraNote Cloud Transcription - 20 Hours",
+      "type" : "Consumable"
+    },
+    {
+      "displayPrice" : "34.99",
+      "familyShareable" : false,
+      "internalID" : "AURA_QUOTA_60H",
+      "localizations" : [
+        {
+          "description" : "60 hours of cloud transcription (no expiry).",
+          "displayName" : "60-Hour Cloud Transcription",
+          "locale" : "en_US"
+        },
+        {
+          "description" : "补充 60 小时官方云端高精语音转写，深度访谈囤货，永不过期。",
+          "displayName" : "60 小时云端高精转写包",
+          "locale" : "zh_CN"
+        }
+      ],
+      "productID" : "AuraNote.60H",
+      "referenceName" : "AuraNote Cloud Transcription - 60 Hours",
+      "type" : "Consumable"
+    }
+  ],
+  "settings" : {
+    "_applicationInternalID" : "6790763833",
+    "_developerTeamID" : "J4RT98GF7B",
+    "_failTransactionsEnabled" : false,
+    "_locale" : "en_US",
+    "_storefront" : "USA",
+    "_storeKitErrors" : [
+
+    ]
+  },
+  "subscriptionGroups" : [
+
+  ],
+  "version" : {
+    "major" : 3,
+    "minor" : 0
+  }
+}

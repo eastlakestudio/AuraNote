@@ -96,7 +96,7 @@ struct HotwordsManagementView: View {
                         ForEach(presetsManager.categories) { cat in
                             HStack {
                                 VStack(alignment: .leading, spacing: 4) {
-                                    Text(cat.name).font(.subheadline).bold()
+                                    Text(cat.displayName(inEnglish: usesEnglishInterface(settings.langSetting))).font(.subheadline).bold()
                                     Text(cat.wordsString)
                                         .font(.caption)
                                         .foregroundStyle(.secondary)
@@ -149,6 +149,7 @@ struct CategoryEditSheet: View {
     let onCancel: () -> Void
     
     @State private var name: String = ""
+    @State private var initialDisplayName: String = ""
     @State private var words: String = ""
     
     var body: some View {
@@ -181,7 +182,8 @@ struct CategoryEditSheet: View {
                 Button(category == nil ? loc("add") : loc("save")) {
                     let id = category?.id ?? UUID().uuidString
                     let wordList = words.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
-                    let newCat = HotwordCategory(id: id, name: name, words: wordList)
+                    let savedName = name == initialDisplayName ? category?.name ?? name : name
+                    let newCat = HotwordCategory(id: id, name: savedName, words: wordList)
                     onSave(newCat)
                 }
                 .keyboardShortcut(.defaultAction)
@@ -193,7 +195,8 @@ struct CategoryEditSheet: View {
         .frame(width: 400)
         .onAppear {
             if let cat = category {
-                name = cat.name
+                initialDisplayName = cat.displayName(inEnglish: usesEnglishInterface(SettingsManager.shared.langSetting))
+                name = initialDisplayName
                 words = cat.wordsString
             }
         }

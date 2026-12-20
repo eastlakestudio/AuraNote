@@ -10,6 +10,7 @@ final class DatabaseManager {
 
     @ObservationIgnored internal var db: OpaquePointer?
     private let dbPath: String
+    private(set) var meetingSummaryRevision = 0
     
     internal static let dateFormatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
@@ -32,8 +33,11 @@ final class DatabaseManager {
         return fallbackDateFormatter.date(from: str)
     }
 
-    init() {
-        let dataDir = SettingsManager.shared.dataDirectory
+    convenience init() {
+        self.init(dataDirectory: SettingsManager.shared.dataDirectory)
+    }
+
+    init(dataDirectory dataDir: URL) {
         let oldPath = dataDir.appendingPathComponent("mttone.db").path
         dbPath = dataDir.appendingPathComponent("auranote.db").path
         
@@ -149,6 +153,7 @@ final class DatabaseManager {
             cleaned_text TEXT,
             audio_clip_path TEXT,
             is_key_clip INTEGER DEFAULT 0,
+            speaker_manually_assigned INTEGER NOT NULL DEFAULT 0,
             created_at TEXT DEFAULT (datetime('now')),
             FOREIGN KEY (meeting_id) REFERENCES meetings(id) ON DELETE CASCADE,
             FOREIGN KEY (contact_id) REFERENCES contacts(id) ON DELETE SET NULL
@@ -160,6 +165,21 @@ final class DatabaseManager {
             // Failed to create tables: errmsg
         } else {
             
+            // Older versions did not distinguish a user-selected name from a voiceprint match.
+            // Preserve existing named speakers when upgrading before another diarization run.
+            if sqlite3_table_column_metadata(db, nil, "speech_clips", "speaker_manually_assigned", nil, nil, nil, nil, nil) != SQLITE_OK {
+                let migration = """
+                BEGIN;
+                ALTER TABLE speech_clips ADD COLUMN speaker_manually_assigned INTEGER NOT NULL DEFAULT 0;
+                UPDATE speech_clips SET speaker_manually_assigned = 1
+                    WHERE speaker_label NOT IN ('', '?') AND substr(speaker_label, 1, 8) != 'Speaker_';
+                COMMIT;
+                """
+                if sqlite3_exec(db, migration, nil, nil, nil) != SQLITE_OK {
+                    AppLog.error("Migrate speech clip assignments: \(lastError)")
+                    sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+                }
+            }
             // 增量在数据库中检查并补全 attendees 字段
             let checkColumnSql = "PRAGMA table_info(meetings);"
             var checkStmt: OpaquePointer?
@@ -255,8 +275,8 @@ final class DatabaseManager {
 
     func createMeeting(_ meeting: Meeting) throws {
         let sql = """
-        INSERT INTO meetings (id, parent_meeting_id, title, location, audio_path, duration, status, attendees, hotword_categories, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO meetings (id, parent_meeting_id, title, location, audio_path, duration, status, attendees, hotword_categories, created_at, updated_at, summary)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
@@ -276,6 +296,7 @@ final class DatabaseManager {
         let nowStr = Self.dateFormatter.string(from: meeting.createdAt)
         sqlite3_bind_text(stmt, 10, nowStr.cString, -1, SQLITE_TRANSIENT)
         sqlite3_bind_text(stmt, 11, nowStr.cString, -1, SQLITE_TRANSIENT)
+        bindOptionalText(stmt, index: 12, value: meeting.summary)
 
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw DBError.executeFailed(lastError)
@@ -390,6 +411,28 @@ final class DatabaseManager {
         return meetings
     }
 
+    func fetchMeetingAttendees(id: String) throws -> String? {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, "SELECT attendees FROM meetings WHERE id = ?", -1, &stmt, nil) == SQLITE_OK else {
+            throw DBError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt, 1, id.cString, -1, SQLITE_TRANSIENT)
+        guard sqlite3_step(stmt) == SQLITE_ROW else { throw DBError.executeFailed(lastError) }
+        return columnOptionalText(stmt, index: 0)
+    }
+
+    func updateMeetingAttendees(id: String, attendees: String) throws {
+        let sql = "UPDATE meetings SET attendees = ?, updated_at = ? WHERE id = ?"
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { throw DBError.prepareFailed(lastError) }
+        defer { sqlite3_finalize(stmt) }
+        sqlite3_bind_text(stmt, 1, attendees.cString, -1, SQLITE_TRANSIENT)
+        sqlite3_bind_text(stmt, 2, Self.dateFormatter.string(from: Date()).cString, -1, SQLITE_TRANSIENT)
+        sqlite3_bind_text(stmt, 3, id.cString, -1, SQLITE_TRANSIENT)
+        guard sqlite3_step(stmt) == SQLITE_DONE else { throw DBError.executeFailed(lastError) }
+    }
+
     func updateMeetingInfo(id: String, title: String, location: String?, createdAt: Date, attendees: String?, hotwordCategories: String? = nil, duration: Int? = nil) throws {
         let sql = """
         UPDATE meetings 
@@ -466,6 +509,40 @@ final class DatabaseManager {
         guard sqlite3_step(stmt) == SQLITE_DONE else {
             throw DBError.executeFailed(lastError)
         }
+    }
+
+    /// 更新会议纪要内容，可选更新会议状态
+    func updateMeetingSummary(id: String, summary: String?, status: Meeting.Status? = nil) throws {
+        var sql = "UPDATE meetings SET summary = ?, updated_at = ?"
+        if status != nil {
+            sql += ", status = ?"
+        }
+        sql += " WHERE id = ?"
+
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+            throw DBError.prepareFailed(lastError)
+        }
+        defer { sqlite3_finalize(stmt) }
+
+        let updatedAtStr = Self.dateFormatter.string(from: Date())
+        bindOptionalText(stmt, index: 1, value: summary)
+        sqlite3_bind_text(stmt, 2, updatedAtStr.cString, -1, SQLITE_TRANSIENT)
+
+        var nextIndex: Int32 = 3
+        if let s = status {
+            sqlite3_bind_text(stmt, nextIndex, s.rawValue.cString, -1, SQLITE_TRANSIENT)
+            nextIndex += 1
+        }
+        sqlite3_bind_text(stmt, nextIndex, id.cString, -1, SQLITE_TRANSIENT)
+
+        guard sqlite3_step(stmt) == SQLITE_DONE else {
+            throw DBError.executeFailed(lastError)
+        }
+        guard sqlite3_changes(db) == 1 else {
+            throw DBError.executeFailed(loc("summary_meeting_missing"))
+        }
+        meetingSummaryRevision &+= 1
     }
 
     func fetchMeetingGroup(id: String) -> [Meeting] {
@@ -631,7 +708,8 @@ final class DatabaseManager {
             originalText: columnText(stmt, index: 6),
             cleanedText: columnOptionalText(stmt, index: 7),
             audioClipPath: columnOptionalText(stmt, index: 8),
-            isKeyClip: sqlite3_column_int(stmt, 9) != 0
+            isKeyClip: sqlite3_column_int(stmt, 9) != 0,
+            isManualEdit: sqlite3_column_int(stmt, 10) != 0
         )
     }
 }

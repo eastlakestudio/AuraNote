@@ -6,11 +6,17 @@ enum AudioEndpointType: String, Codable {
     case chatAudio = "chat_audio"
     /// 标准音频转写端点（POST /v1/audio/transcriptions，multipart 表单上传，如 OpenAI Whisper 等）
     case audioTranscriptions = "audio_transcriptions"
+    /// Google 专用转写与声纹分离端点（POST /v1beta/interactions，如 Gemini 3.5 Transcribe）
+    case geminiInteractions = "gemini_interactions"
+    /// 阿里云百炼原生多模态语音识别端点（POST /api/v1/services/aigc/multimodal-generation/generation，支持毫秒级 words 与 vocabulary 热词）
+    case dashscopeQwenASR = "dashscope_qwen_asr"
+    /// Azure Speech 快速转写，通过资源专属地址上传音频。
+    case azureSpeech = "azure_speech"
 }
 
 /// 云端大模型配置实体（定义模型的元数据，不包含 API-KEY）
 struct CloudModel: Identifiable, Hashable, Codable {
-    /// 唯一标识，如 "deepseek-chat"
+    /// 持久化的预置项标识。模型升级时保持不变，以沿用选择和钥匙串条目。
     var id: String
     /// 界面显示名称，如 "DeepSeek V3 (Chat)"
     var name: String
@@ -55,6 +61,27 @@ struct CloudModel: Identifiable, Hashable, Codable {
     /// 是否支持语音转写
     var isAudioTranscribeCapable: Bool {
         supportsAudio ?? false
+    }
+
+    var hasConfiguredEndpoint: Bool {
+        guard !modelName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
+        if audioEndpointType == .azureSpeech {
+            return CloudTranscriptionService.azureSpeechEndpoint(apiURL) != nil
+        }
+        guard let url = URLComponents(string: apiURL),
+              let scheme = url.scheme?.lowercased(), ["https", "http"].contains(scheme),
+              let host = url.host, !host.isEmpty else { return false }
+        return true
+    }
+
+    /// 文字纪要使用通用聊天接口，专用语音模型需要音频输入。
+    var isTextSummaryCapable: Bool {
+        switch audioEndpointType {
+        case .audioTranscriptions, .geminiInteractions, .dashscopeQwenASR, .azureSpeech:
+            return false
+        case .chatAudio, nil:
+            return id != "mai-transcribe-2" && id != "qwen-audio"
+        }
     }
 }
 

@@ -6,16 +6,14 @@ struct HotwordPresetPickerSheet: View {
     var onDismiss: () -> Void
     @Environment(\.dismiss) private var dismiss
 
-    private let categories = HotwordPresetsManager.shared.categories
-
     /// 所有可选类别（行业词库 + 全局自定义热词）
     private var allCategories: [HotwordCategory] {
-        var list = categories
+        var list = HotwordPresetsManager.shared.categories
         let customStr = SettingsManager.shared.hotwords.trimmingCharacters(in: .whitespaces)
-        let words = customStr.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
+        let words = customStr.split(whereSeparator: \.isWhitespace).map(String.init)
         let customCat = HotwordCategory(
             id: "__custom__",
-            name: "自定义热词",
+            name: loc("global_custom_hotwords"),
             words: words
         )
         list.insert(customCat, at: 0)
@@ -23,16 +21,17 @@ struct HotwordPresetPickerSheet: View {
     }
 
     var body: some View {
+        let inEnglish = usesEnglishInterface(SettingsManager.shared.langSetting)
+        let count = selectedIds.count
         VStack(spacing: 0) {
             // 标题栏
             HStack {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("选择行业词库")
+                    Text(loc("vocabulary_picker_title"))
                         .font(.headline)
                         .fontWeight(.semibold)
-                    Text(selectedIds.isEmpty
-                         ? "未选择任何词库"
-                         : "已选 \(selectedIds.count) 组")
+                    Text(count == 0 ? loc("vocabulary_no_selection") :
+                         String(format: loc(count == 1 ? "vocabulary_selected_one" : "vocabulary_selected_many"), count))
                         .font(.caption)
                         .foregroundStyle(selectedIds.isEmpty ? Color.secondary : Color.purple)
                 }
@@ -46,6 +45,7 @@ struct HotwordPresetPickerSheet: View {
                         .foregroundStyle(.secondary)
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(loc("done"))
             }
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
@@ -54,14 +54,14 @@ struct HotwordPresetPickerSheet: View {
 
             // 快捷操作行
             HStack(spacing: 12) {
-                Button("全选") {
+                Button(loc("select_all")) {
                     selectedIds = Set(allCategories.map { $0.id })
                 }
                 .font(.caption)
                 .buttonStyle(.bordered)
                 .controlSize(.small)
 
-                Button("清空") {
+                Button(loc("vocabulary_clear")) {
                     selectedIds = []
                 }
                 .font(.caption)
@@ -94,7 +94,7 @@ struct HotwordPresetPickerSheet: View {
                                     .foregroundStyle(isSelected ? Color.purple : Color.secondary.opacity(0.5))
                                     .frame(width: 20)
 
-                                Text(category.name)
+                                Text(category.displayName(inEnglish: inEnglish))
                                     .font(.body)
                                     .foregroundStyle(.primary)
                                     .lineLimit(1)
@@ -103,8 +103,9 @@ struct HotwordPresetPickerSheet: View {
                                 Spacer(minLength: 8)
 
                                 let wordCount = category.words.count
-                                Text("\(wordCount) 个热词")
+                                Text(String(format: loc(wordCount == 1 ? "vocabulary_term_one" : "vocabulary_term_many"), wordCount))
                                     .font(.caption2)
+                                    .monospacedDigit()
                                     .foregroundStyle(.secondary)
                                     .layoutPriority(1)
                             }
@@ -131,7 +132,8 @@ struct HotwordPresetPickerSheet: View {
                 onDismiss()
                 dismiss()
             } label: {
-                Text(selectedIds.isEmpty ? "确认（不使用词库）" : "确认选择 \(selectedIds.count) 组词库")
+                Text(count == 0 ? loc("vocabulary_use_none") :
+                     String(format: loc(count == 1 ? "vocabulary_use_one" : "vocabulary_use_many"), count))
                     .font(.body)
                     .fontWeight(.medium)
                     .frame(maxWidth: .infinity)

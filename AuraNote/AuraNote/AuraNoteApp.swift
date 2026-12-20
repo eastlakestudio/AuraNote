@@ -8,7 +8,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppLog.clearLogFile()
 
         // 单进程锁：如果发现同 Bundle ID 的其他进程已在运行，则唤醒它并退出当前进程
-        if let bundleId = Bundle.main.bundleIdentifier {
+        // 作为单元测试宿主运行时跳过，避免本机已打开的 AuraNote 导致测试进程直接退出
+        let isTestHost = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        if !isTestHost, let bundleId = Bundle.main.bundleIdentifier {
             let runningApps = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
             if runningApps.count > 1 {
                 for app in runningApps where app != NSRunningApplication.current {
@@ -77,26 +79,8 @@ struct AuraNoteApp: App {
                 .frame(minWidth: 960, minHeight: 760)
                 .environment(databaseManager)
                 .task {
-                    // 启动时预加载 FunASR 语音模型
-                    let settings = SettingsManager.shared
-                    await FunASRService.shared.updateModelPaths(
-                        offline: settings.funasrOfflineModelDir,
-                        punct: settings.funasrPunctModelPath,
-                        vad: settings.funasrVadModelPath
-                    )
-
-                    do {
-                        if settings.isFunASROfflineAvailable {
-                            try await FunASRService.shared.initializeOffline()
-                        }
-                        if settings.isFunASRPunctAvailable {
-                            try? await FunASRService.shared.initializePunctuation()
-                        }
-                        // VAD 模型按需初始化（轻量 628KB），不在启动时加载
-                        AppLog.info("FunASR model preload completed on startup")
-                    } catch {
-                        AppLog.error("FunASR preload failed: \(error)")
-                    }
+                    KeychainHelper.migrateLegacyEntries()
+                    StoreKitQuotaManager.shared.startIfNeeded()
                 }
         }
         .defaultSize(width: 1440, height: 900)

@@ -40,10 +40,78 @@ enum CloudTranscriptionError: LocalizedError, Equatable {
     }
 }
 
-/// 云端多模态大模型返回的带说话人角色的转写句子（支持重叠抢话多行化）
+/// 云端多模态大模型返回的带说话人角色的转写句子（支持重叠抢话多行化与时间戳）
 struct CloudDiarizedSentence: Codable, Equatable {
-    let speaker: String
+    struct Word: Equatable {
+        let text: String
+        let start: Double?
+        let end: Double?
+    }
+
+    private enum CodingKeys: String, CodingKey { case speaker, text, startTime, endTime }
+    var speaker: String
     let text: String
+    var startTime: Double?
+    var endTime: Double?
+    // Measured offsets in the audio request. Only provider-specific decoders populate these.
+    var words: [Word]
+
+    init(speaker: String = "?", text: String, startTime: Double? = nil, endTime: Double? = nil, words: [Word] = []) {
+        let trimmed = speaker.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.speaker = trimmed.isEmpty ? "?" : trimmed
+        self.text = text
+        self.startTime = startTime
+        self.endTime = endTime
+        self.words = words
+    }
+
+    func wordTiming(for displayedText: String) -> TranscriptWordTiming? {
+        guard !words.isEmpty else { return nil }
+        var cursor = displayedText.startIndex
+        var spans: [TranscriptWordTiming.Span] = []
+        let formatting = CharacterSet.whitespacesAndNewlines.union(.punctuationCharacters)
+        for word in words {
+            let spelling = word.text.trimmingCharacters(in: formatting)
+            guard !spelling.isEmpty else { continue }
+            guard let start = word.start, let end = word.end,
+                  let match = displayedText.range(of: spelling, options: .caseInsensitive,
+                                                   range: cursor..<displayedText.endIndex) else { return nil }
+            spans.append(.init(range: NSRange(match, in: displayedText), start: start, end: end))
+            cursor = match.upperBound
+        }
+        return TranscriptWordTiming(source: displayedText, text: displayedText, spans: spans)
+    }
+
+    init(from decoder: Decoder) throws {
+        let fields = try decoder.container(keyedBy: CodingKeys.self)
+        let speaker = (try? fields.decode(String.self, forKey: .speaker))
+            ?? (try? fields.decode(Int.self, forKey: .speaker)).map { "Speaker_\($0)" }
+        self.init(speaker: speaker ?? "?", text: try fields.decode(String.self, forKey: .text),
+                  startTime: try fields.decodeIfPresent(Double.self, forKey: .startTime),
+                  endTime: try fields.decodeIfPresent(Double.self, forKey: .endTime))
+    }
+
+    static func isAnonymousProviderID(_ label: String) -> Bool {
+        label.range(of: #"^(?:[A-Z]|[0-9]+|(?i:speaker|spk|说话人|发言人)[ _:#-]*(?:[A-Za-z]|[Ss]?[0-9]+))$"#,
+                    options: .regularExpression) != nil
+    }
+
+    /// Provider diarization IDs are valid only within one audio request.
+    static func scopeAnonymousSpeakers(_ sentences: [Self]) -> [Self] {
+        var groups: [String: String] = [:]
+        return sentences.map { sentence in
+            guard isAnonymousProviderID(sentence.speaker) else { return sentence }
+            var scoped = sentence
+            if let key = groups[sentence.speaker] {
+                scoped.speaker = key
+            } else {
+                let token = withUnsafeBytes(of: UUID().uuid) { $0.map { String(format: "%03d", $0) }.joined() }
+                scoped.speaker = "Speaker_" + token
+                groups[sentence.speaker] = scoped.speaker
+            }
+            return scoped
+        }
+    }
 }
 
 /// 云端语音大模型转写服务
@@ -138,7 +206,35 @@ actor CloudTranscriptionService {
                 hotwords: hotwords,
                 model: model,
                 apiKey: apiKey
+            ).text
+        case .azureSpeech:
+            let wav = WAVDataEncoder.encodeToWAVData(samples: samples, sampleRate: sampleRate)
+            let result = try await sendAzureSpeech(
+                audio: wav, model: model, apiKey: apiKey, hotwords: hotwords
             )
+            return result.map(\.text).joined(separator: " ")
+        case .geminiInteractions:
+            let sentences = try await GeminiInteractionsService.shared.transcribeSamples(
+                samples: samples,
+                sampleRate: sampleRate,
+                contextSpeakers: hotwords.isEmpty ? [] : [hotwords],
+                apiKey: apiKey,
+                session: session
+            )
+            return sentences.map(\.text).joined(separator: " ")
+        case .dashscopeQwenASR:
+            let weight = Int(round(SettingsManager.shared.hotwordsScore))
+            let sentences = try await DashScopeQwenASRService.shared.transcribeSamples(
+                samples: samples,
+                sampleRate: sampleRate,
+                hotwords: hotwords,
+                hotwordWeight: max(1, min(5, weight)),
+                endpoint: model.apiURL,
+                modelName: model.modelName,
+                bearerToken: apiKey,
+                session: session
+            )
+            return sentences.map(\.text).joined(separator: "")
         }
     }
 
@@ -153,10 +249,21 @@ actor CloudTranscriptionService {
             throw CloudTranscriptionError.missingAPIKey
         }
 
-        let audioData = try Data(contentsOf: fileURL)
         let endpointType = model.audioEndpointType ?? .chatAudio
+        if endpointType == .azureSpeech,
+           !["wav", "mp3", "flac", "ogg", "opus"].contains(fileURL.pathExtension.lowercased()) {
+            let samples = try await DiarizationService.shared.loadAudioSamples(fileURL)
+            return try await transcribeSamples(samples: samples, hotwords: hotwords, model: model, apiKey: apiKey)
+        }
+        let audioData = try Data(contentsOf: fileURL, options: .mappedIfSafe)
 
         switch endpointType {
+        case .azureSpeech:
+            let result = try await sendAzureSpeech(
+                audio: audioData, fileExtension: fileURL.pathExtension.lowercased(),
+                model: model, apiKey: apiKey, hotwords: hotwords
+            )
+            return result.map(\.text).joined(separator: " ")
         case .chatAudio:
             let base64Audio = audioData.base64EncodedString()
             return try await sendChatAudioRequest(
@@ -171,7 +278,46 @@ actor CloudTranscriptionService {
                 hotwords: hotwords,
                 model: model,
                 apiKey: apiKey
+            ).text
+        case .geminiInteractions:
+            let sentences = try await GeminiInteractionsService.shared.transcribeAudioData(
+                data: audioData,
+                mimeType: fileURL.pathExtension.lowercased() == "mp3" ? "audio/mp3" : "audio/wav",
+                displayName: fileURL.lastPathComponent,
+                contextSpeakers: hotwords.isEmpty ? [] : [hotwords],
+                apiKey: apiKey,
+                session: session
             )
+            return sentences.map(\.text).joined(separator: " ")
+        case .dashscopeQwenASR:
+            let ext = fileURL.pathExtension.lowercased()
+            let format: String
+            let mimeType: String
+            switch ext {
+            case "m4a", "mp4":
+                format = "m4a"; mimeType = "audio/mp4"
+            case "mp3":
+                format = "mp3"; mimeType = "audio/mpeg"
+            case "aac":
+                format = "aac"; mimeType = "audio/aac"
+            default:
+                format = "wav"; mimeType = "audio/wav"
+            }
+            let payload = M4AAudioEncoder.EncodedAudioPayload(
+                data: audioData,
+                format: format,
+                mimeType: mimeType,
+                durationSeconds: 0
+            )
+            let sentences = try await DashScopeQwenASRService.shared.transcribeEncodedPayload(
+                encoded: payload,
+                hotwords: hotwords,
+                endpoint: model.apiURL,
+                modelName: model.modelName,
+                bearerToken: apiKey,
+                session: session
+            )
+            return sentences.map(\.text).joined(separator: "")
         }
     }
 
@@ -209,7 +355,7 @@ actor CloudTranscriptionService {
     ///   - contextSpeakers: 已知参会人/说话人名单
     ///   - model: 云端大模型配置
     ///   - apiKey: API Key
-    ///   - windowDurationSeconds: 宏观大窗口时长（默认 30 秒，降低包体大小与云端推理等待时间）
+    ///   - windowDurationSeconds: 单个窗口最长时长（默认 45 秒）。窗口只在静音处切分，不会把一句话劈成两半
     ///   - pacingDelaySeconds: 请求间安全节流延迟（默认 1.0 秒，控制在 10 RPM 以内，防止突破 15 RPM 限制）
     ///   - onProgress: 进度回调 (progress, processedSeconds, totalSeconds)
     ///   - onSegmentsChunk: 批次生成段时的回调（用于实时推送到 UI）
@@ -221,7 +367,8 @@ actor CloudTranscriptionService {
         contextSpeakers: [String] = [],
         model: CloudModel,
         apiKey: String,
-        windowDurationSeconds: Double = 30.0,
+        speakerBoundaries: [SpeakerTurnBoundary] = [],
+        windowDurationSeconds: Double = 45.0,
         pacingDelaySeconds: Double = 1.0,
         onProgress: (@Sendable (Double, Double, Double) async -> Void)? = nil,
         onSegmentsChunk: (@Sendable ([TranscriptSegment]) async -> Void)? = nil
@@ -232,65 +379,28 @@ actor CloudTranscriptionService {
 
         let totalDuration = Double(samples.count) / Double(sampleRate)
 
-        // 场景 1：短音频（<= 60 秒，如 30 秒测试文件），单次请求整段直出，耗时仅 2~3 秒，绝不 429
-        if totalDuration <= 60.0 {
-            AppLog.info("[CloudASR] Short audio (\(String(format: "%.1f", totalDuration))s <= 60s): executing single-shot end-to-end diarization")
-            let sentences = try await transcribeAndDiarizeSamples(
-                samples: samples,
-                sampleRate: sampleRate,
-                contextSpeakers: contextSpeakers,
-                priorSpeaker: nil,
-                model: model,
-                apiKey: apiKey
-            )
-
-            var diarizedSentences = sentences
-            if diarizedSentences.isEmpty {
-                // 容错降级：尝试单次基础转写
-                if let fallbackText = try? await transcribeSamples(
-                    samples: samples,
-                    sampleRate: sampleRate,
-                    hotwords: "",
-                    model: model,
-                    apiKey: apiKey
-                ), !fallbackText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    diarizedSentences = [CloudDiarizedSentence(speaker: "Speaker_1", text: fallbackText.trimmingCharacters(in: .whitespacesAndNewlines))]
-                }
-            }
-
-            let segments = buildSegmentsFromSentences(
-                sentences: diarizedSentences,
-                windowStartSec: 0.0,
-                windowEndSec: totalDuration,
-                meetingId: meetingId,
-                fallbackSpeaker: "Speaker_1"
-            )
-
-            if !segments.isEmpty {
-                await onSegmentsChunk?(segments)
-            }
-            await onProgress?(1.0, totalDuration, totalDuration)
-            return segments
+        var windows: [Range<Int>]
+        if totalDuration <= 60 {
+            windows = [samples.indices]
+        } else {
+            var cutOptions = SpeechSliceCutter.Options.cloudWindow
+            cutOptions.maxDuration = max(5, windowDurationSeconds)
+            windows = SpeechSliceCutter.slices(samples: samples, sampleRate: sampleRate, options: cutOptions)
         }
-
-        // 场景 2：长音频（> 60 秒），采用 30 秒宏观大窗口切分，逐步渐进式处理并加节流
-        let windowSamples = max(sampleRate, Int(windowDurationSeconds * Double(sampleRate)))
-        let totalWindows = Int(ceil(Double(samples.count) / Double(windowSamples)))
-        AppLog.info("[CloudASR] Long audio (\(String(format: "%.1f", totalDuration))s): partitioned into \(totalWindows) macro-windows (\(windowDurationSeconds)s each)")
+        if Self.requiresSpeakerPartition(for: model) {
+            windows = SpeakerTurnBoundary.partition(windows, at: speakerBoundaries, sampleRate: sampleRate)
+        }
+        let totalWindows = windows.count
+        AppLog.info("[CloudASR] Transcribing \(String(format: "%.1f", totalDuration))s in \(totalWindows) windows")
 
         var allSegments: [TranscriptSegment] = []
-        var lastSpeaker: String? = nil
 
-        for windowIdx in 0..<totalWindows {
+        for (windowIdx, window) in windows.enumerated() {
             try Task.checkCancellation()
 
-            let startSample = windowIdx * windowSamples
-            let endSample = min(samples.count, (windowIdx + 1) * windowSamples)
-            guard startSample < endSample else { continue }
-
-            let windowSlice = Array(samples[startSample..<endSample])
-            let windowStartSec = Double(startSample) / Double(sampleRate)
-            let windowEndSec = Double(endSample) / Double(sampleRate)
+            let windowSlice = AudioLevelNormalizer.normalizedForASRUsingSettings(Array(samples[window]))
+            let windowStartSec = Double(window.lowerBound) / Double(sampleRate)
+            let windowEndSec = Double(window.upperBound) / Double(sampleRate)
 
             AppLog.info("[CloudASR] Processing macro-window \(windowIdx + 1)/\(totalWindows) [\(String(format: "%.1f", windowStartSec))s - \(String(format: "%.1f", windowEndSec))s]...")
 
@@ -298,7 +408,6 @@ actor CloudTranscriptionService {
                 samples: windowSlice,
                 sampleRate: sampleRate,
                 contextSpeakers: contextSpeakers,
-                priorSpeaker: lastSpeaker,
                 model: model,
                 apiKey: apiKey
             )
@@ -311,28 +420,23 @@ actor CloudTranscriptionService {
                     model: model,
                     apiKey: apiKey
                 ), !fallbackText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                    sentences = [CloudDiarizedSentence(speaker: lastSpeaker ?? "Speaker_1", text: fallbackText.trimmingCharacters(in: .whitespacesAndNewlines))]
+                    sentences = [CloudDiarizedSentence(text: fallbackText.trimmingCharacters(in: .whitespacesAndNewlines))]
                 }
             }
 
             let windowSegments = buildSegmentsFromSentences(
-                sentences: sentences,
+                sentences: CloudDiarizedSentence.scopeAnonymousSpeakers(sentences),
                 windowStartSec: windowStartSec,
                 windowEndSec: windowEndSec,
-                meetingId: meetingId,
-                fallbackSpeaker: lastSpeaker ?? "Speaker_1"
+                meetingId: meetingId
             )
-
-            if let last = windowSegments.last {
-                lastSpeaker = last.speakerLabel
-            }
 
             if !windowSegments.isEmpty {
                 allSegments.append(contentsOf: windowSegments)
                 await onSegmentsChunk?(windowSegments)
             }
 
-            let progress = min(1.0, windowEndSec / totalDuration)
+            let progress = windowIdx == totalWindows - 1 ? 1.0 : min(1.0, windowEndSec / totalDuration)
             await onProgress?(progress, windowEndSec, totalDuration)
 
             // 安全节流：窗口之间等待 pacingDelaySeconds，控制请求速率
@@ -344,58 +448,79 @@ actor CloudTranscriptionService {
         return allSegments
     }
 
-    /// 将大模型结构化解析出的句子数组映射为带有起止时间的 TranscriptSegment
-    private func buildSegmentsFromSentences(
+    /// These request formats generally return text or phrase times, so partition the upload first.
+    static func requiresSpeakerPartition(for model: CloudModel) -> Bool {
+        switch model.audioEndpointType ?? .chatAudio {
+        case .chatAudio, .audioTranscriptions, .azureSpeech: return true
+        case .dashscopeQwenASR, .geminiInteractions: return false
+        }
+    }
+
+    /// 将大模型结构化解析出的句子数组映射为带有起止时间的 TranscriptSegment（优先保留原生毫秒级 startTime / endTime）
+    func buildSegmentsFromSentences(
         sentences: [CloudDiarizedSentence],
         windowStartSec: Double,
         windowEndSec: Double,
-        meetingId: String,
-        fallbackSpeaker: String
+        meetingId: String
     ) -> [TranscriptSegment] {
         let validSentences = sentences.filter { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         guard !validSentences.isEmpty else { return [] }
 
-        let windowDuration = max(0.1, windowEndSec - windowStartSec)
-
-        if validSentences.count == 1 {
-            let item = validSentences[0]
-            let spk = item.speaker.trimmingCharacters(in: .whitespacesAndNewlines)
-            return [
-                TranscriptSegment(
-                    id: "\(meetingId)_cloud_\(UUID().uuidString)",
-                    startTime: windowStartSec,
-                    endTime: windowEndSec,
-                    text: item.text.trimmingCharacters(in: .whitespacesAndNewlines),
-                    speakerLabel: spk.isEmpty ? fallbackSpeaker : spk,
-                    isFinal: true
-                )
-            ]
+        // Keep each native interval, even when another sentence in this window has text only.
+        func interval(_ item: CloudDiarizedSentence) -> ClosedRange<Double>? {
+            guard let start = item.startTime, let end = item.endTime, start.isFinite, end.isFinite,
+                  start >= 0, end > start else { return nil }
+            let lower = windowStartSec + start
+            let upper = min(windowEndSec, windowStartSec + end)
+            return upper > lower ? lower...upper : nil
         }
-
-        // 多句/多人交替发言：根据字数占比在窗口时间内分配起始与终止时间
-        let totalChars = max(1, validSentences.reduce(0) { $0 + max(1, $1.text.count) })
-        var currentStart = windowStartSec
+        let bounds = validSentences.map(interval)
         var result: [TranscriptSegment] = []
-
-        for (i, item) in validSentences.enumerated() {
-            let trimmed = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            let ratio = Double(max(1, trimmed.count)) / Double(totalChars)
-            let dur = (i == validSentences.count - 1) ? max(0.05, windowEndSec - currentStart) : (windowDuration * ratio)
-            let nextStart = min(windowEndSec, currentStart + dur)
-            let spk = item.speaker.trimmingCharacters(in: .whitespacesAndNewlines)
-
-            let seg = TranscriptSegment(
+        func append(_ i: Int, start: Double, end: Double) {
+            let item = validSentences[i]
+            let text = item.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            var segment = TranscriptSegment(
                 id: "\(meetingId)_cloud_\(UUID().uuidString)_\(i)",
-                startTime: currentStart,
-                endTime: nextStart,
-                text: trimmed,
-                speakerLabel: spk.isEmpty ? fallbackSpeaker : spk,
-                isFinal: true
+                startTime: start, endTime: end, text: text, speakerLabel: item.speaker, isFinal: true
             )
-            result.append(seg)
-            currentStart = nextStart
+            if let timing = item.wordTiming(for: text), let first = timing.starts.first,
+               let last = timing.starts.last, windowStartSec + first >= start - 0.001,
+               windowStartSec + last + timing.lastDuration <= end + 0.001 {
+                segment.tokenTimestamps = timing.starts.map { windowStartSec + $0 }
+                segment.lastTokenDuration = timing.lastDuration
+            }
+            result.append(segment)
         }
-
+        var i = 0
+        while i < validSentences.count {
+            if let range = bounds[i] {
+                append(i, start: range.lowerBound, end: range.upperBound)
+                i += 1
+                continue
+            }
+            // Estimate row intervals only within the gap between timestamped rows.
+            // These estimates carry no word timing evidence.
+            let first = i
+            while i < bounds.count, bounds[i] == nil { i += 1 }
+            let nextRange = i < bounds.count ? bounds[i] : nil
+            var lower = result.last?.endTime ?? windowStartSec
+            var upper = nextRange?.lowerBound ?? windowEndSec
+            if upper <= lower {
+                // Overlapping diarized rows leave no gap. Keep the untimed words playable
+                // inside the neighboring phrases without changing either measured interval.
+                lower = result.last?.startTime ?? windowStartSec
+                upper = max(result.last?.endTime ?? lower, nextRange?.upperBound ?? windowEndSec)
+            }
+            let totalChars = validSentences[first..<i].reduce(0) { $0 + $1.text.count }
+            var cursor = lower
+            var chars = 0
+            for index in first..<i {
+                chars += validSentences[index].text.count
+                let next = lower + (upper - lower) * Double(chars) / Double(totalChars)
+                append(index, start: cursor, end: next)
+                cursor = next
+            }
+        }
         return result
     }
 
@@ -405,7 +530,8 @@ actor CloudTranscriptionService {
     private func executeWithRetry(
         request: URLRequest,
         maxRetries: Int = 3,
-        initialDelay: Double? = nil
+        initialDelay: Double? = nil,
+        redirectDelegate: URLSessionTaskDelegate? = nil
     ) async throws -> (Data, HTTPURLResponse) {
         var currentDelay = initialDelay ?? retryDelay
 
@@ -413,7 +539,7 @@ actor CloudTranscriptionService {
             let data: Data
             let response: URLResponse
             do {
-                (data, response) = try await session.data(for: request)
+                (data, response) = try await session.data(for: request, delegate: redirectDelegate)
             } catch {
                 if Task.isCancelled { throw CancellationError() }
 
@@ -543,7 +669,7 @@ actor CloudTranscriptionService {
         hotwords: String,
         model: CloudModel,
         apiKey: String
-    ) async throws -> String {
+    ) async throws -> (text: String, sentences: [CloudDiarizedSentence]) {
         guard let url = URL(string: model.apiURL) else {
             throw CloudTranscriptionError.invalidURL(model.apiURL)
         }
@@ -563,11 +689,24 @@ actor CloudTranscriptionService {
         body.append("Content-Disposition: form-data; name=\"model\"\r\n\r\n".data(using: .utf8)!)
         body.append("\(model.modelName)\r\n".data(using: .utf8)!)
 
-        // 2. prompt 热词字段（如有）
+        // 2. 热词字段：OpenAI gpt-transcribe 支持原生 keywords[]，其余模型使用 prompt
         if !hotwords.isEmpty {
-            body.append("--\(boundary)\r\n".data(using: .utf8)!)
-            body.append("Content-Disposition: form-data; name=\"prompt\"\r\n\r\n".data(using: .utf8)!)
-            body.append("\(hotwords)\r\n".data(using: .utf8)!)
+            if model.modelName.lowercased().contains("gpt-transcribe") {
+                let separators = CharacterSet(charactersIn: " ,，、;\n\t|")
+                let kwList = hotwords.components(separatedBy: separators)
+                    .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                    .filter { !$0.isEmpty }
+                    .prefix(100)
+                for kw in kwList {
+                    body.append("--\(boundary)\r\n".data(using: .utf8)!)
+                    body.append("Content-Disposition: form-data; name=\"keywords[]\"\r\n\r\n".data(using: .utf8)!)
+                    body.append("\(kw)\r\n".data(using: .utf8)!)
+                }
+            } else {
+                body.append("--\(boundary)\r\n".data(using: .utf8)!)
+                body.append("Content-Disposition: form-data; name=\"prompt\"\r\n\r\n".data(using: .utf8)!)
+                body.append("\(hotwords)\r\n".data(using: .utf8)!)
+            }
         }
 
         // 3. file 音频文件
@@ -584,12 +723,38 @@ actor CloudTranscriptionService {
 
         let (data, _) = try await executeWithRetry(request: request)
 
-        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let text = json["text"] as? String else {
-            throw CloudTranscriptionError.decodingError("返回数据中未包含 text 字段")
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw CloudTranscriptionError.decodingError("无法解析转写响应")
         }
-
-        return cleanTranscribedText(text)
+        func words(in object: [String: Any]) -> [CloudDiarizedSentence.Word] {
+            (object["words"] as? [[String: Any]] ?? []).compactMap { row in
+                guard let word = row["word"] as? String else { return nil }
+                return .init(text: word, start: row["start"] as? Double, end: row["end"] as? Double)
+            }
+        }
+        let allWords = words(in: json)
+        let segments = (json["segments"] as? [[String: Any]] ?? []).compactMap { row -> CloudDiarizedSentence? in
+            guard let text = (row["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return nil }
+            let speaker = row["speaker"] as? String ?? (row["speaker"] as? Int).map { "Speaker_\($0)" }
+            let start = row["start"] as? Double
+            let end = row["end"] as? Double
+            var segmentWords = words(in: row)
+            if segmentWords.isEmpty, let start, let end {
+                segmentWords = allWords.filter { word in
+                    guard let from = word.start, let until = word.end else { return false }
+                    return from >= start - 0.001 && until <= end + 0.001
+                }
+            }
+            return CloudDiarizedSentence(speaker: speaker ?? "?", text: text,
+                                         startTime: start, endTime: end, words: segmentWords)
+        }
+        guard json["text"] is String || !segments.isEmpty else {
+            throw CloudTranscriptionError.decodingError("返回数据中未包含转写文本")
+        }
+        let text = cleanTranscribedText(json["text"] as? String ?? segments.map(\.text).joined(separator: " "))
+        return (text, segments.isEmpty && !text.isEmpty
+                ? [CloudDiarizedSentence(text: text, startTime: allWords.first?.start, endTime: allWords.last?.end, words: allWords)]
+                : segments)
     }
 
     /// 清理大模型可能夹带的冗余标头或代码块包装
@@ -611,7 +776,6 @@ actor CloudTranscriptionService {
     ///   - samples: 16kHz Float32 PCM 采样点
     ///   - sampleRate: 采样率（默认 16000）
     ///   - contextSpeakers: 已知参会人/说话人名单（用于引导大模型人名归纳）
-    ///   - priorSpeaker: 上一句活跃说话人（用于长程连续性记忆）
     ///   - model: 目标云端模型（如 Gemini 3.5 Transcribe）
     ///   - apiKey: API-KEY 凭证
     /// - Returns: 结构化对话句子数组（若出现抢话或多人轮替，返回多条带各自角色的记录）
@@ -619,7 +783,6 @@ actor CloudTranscriptionService {
         samples: [Float],
         sampleRate: Int = 16000,
         contextSpeakers: [String] = [],
-        priorSpeaker: String? = nil,
         model: CloudModel,
         apiKey: String
     ) async throws -> [CloudDiarizedSentence] {
@@ -632,20 +795,52 @@ actor CloudTranscriptionService {
             return []
         }
 
-        let base64Audio = WAVDataEncoder.encodeToBase64WAV(samples: samples, sampleRate: sampleRate)
-        return try await sendDiarizedChatAudioRequest(
-            base64Audio: base64Audio,
-            contextSpeakers: contextSpeakers,
-            priorSpeaker: priorSpeaker,
-            model: model,
-            apiKey: apiKey
-        )
+        switch model.audioEndpointType ?? .chatAudio {
+        case .azureSpeech:
+            let wav = WAVDataEncoder.encodeToWAVData(samples: samples, sampleRate: sampleRate)
+            return try await sendAzureSpeech(
+                audio: wav, model: model, apiKey: apiKey, hotwords: SettingsManager.shared.hotwords,
+                contextSpeakers: contextSpeakers, diarize: true
+            )
+        case .dashscopeQwenASR:
+            let weight = Int(round(SettingsManager.shared.hotwordsScore))
+            return try await DashScopeQwenASRService.shared.transcribeSamples(
+                samples: samples,
+                sampleRate: sampleRate,
+                hotwords: SettingsManager.shared.hotwords,
+                contextSpeakers: contextSpeakers,
+                hotwordWeight: max(1, min(5, weight)),
+                endpoint: model.apiURL,
+                modelName: model.modelName,
+                bearerToken: apiKey,
+                session: session
+            )
+        case .geminiInteractions:
+            return try await GeminiInteractionsService.shared.transcribeSamples(
+                samples: samples,
+                sampleRate: sampleRate,
+                contextSpeakers: contextSpeakers,
+                apiKey: apiKey,
+                session: session
+            )
+        case .audioTranscriptions:
+            let wav = WAVDataEncoder.encodeToWAVData(samples: samples, sampleRate: sampleRate)
+            return try await sendMultipartTranscriptionRequest(wavData: wav, hotwords: contextSpeakers.joined(separator: " "),
+                                                               model: model, apiKey: apiKey).sentences
+        case .chatAudio:
+            let base64Audio = WAVDataEncoder.encodeToBase64WAV(samples: samples, sampleRate: sampleRate)
+            return try await sendDiarizedChatAudioRequest(
+                base64Audio: base64Audio,
+                contextSpeakers: contextSpeakers,
+                model: model,
+                apiKey: apiKey
+            )
+        }
     }
 
     private func sendDiarizedChatAudioRequest(
         base64Audio: String,
         contextSpeakers: [String],
-        priorSpeaker: String?,
         model: CloudModel,
         apiKey: String
     ) async throws -> [CloudDiarizedSentence] {
@@ -672,15 +867,14 @@ actor CloudTranscriptionService {
         [
           {"speaker": "说话人姓名或编号", "text": "说话人所说的完整内容，包含正确标点"}
         ]
+        无法判断说话人时，speaker 填 ?。
         如果音频中完全没有有效人声（仅为杂音或静音），输出空数组 []。
         """
 
         if !contextSpeakers.isEmpty {
-            systemPrompt += "\n已知参会人/说话人名单：[\(contextSpeakers.joined(separator: ", "))]，如音色与逻辑吻合，请优先对应上述人员。"
+            systemPrompt += "\n已知参会人/说话人名单：[\(contextSpeakers.joined(separator: ", "))]，仅在音频明确给出身份时使用姓名；无法确认姓名时使用本段内的匿名编号，无法区分时使用 ?。"
         }
-        if let prior = priorSpeaker, !prior.isEmpty {
-            systemPrompt += "\n上一句活跃发言人是：\(prior)，供连贯性参考。"
-        }
+
 
         let payload: [String: Any] = [
             "model": model.modelName,
@@ -721,11 +915,11 @@ actor CloudTranscriptionService {
             return []
         }
 
-        return parseDiarizedSentences(content: content, fallbackSpeaker: priorSpeaker ?? "Speaker_1")
+        return parseDiarizedSentences(content: content, contextSpeakers: contextSpeakers)
     }
 
     /// 解析大模型返回的内容为结构化对话句子（支持 JSON 数组与纯文本降级容错）
-    func parseDiarizedSentences(content: String, fallbackSpeaker: String) -> [CloudDiarizedSentence] {
+    func parseDiarizedSentences(content: String, contextSpeakers: [String] = []) -> [CloudDiarizedSentence] {
         var raw = content.trimmingCharacters(in: .whitespacesAndNewlines)
         // 剥离可能存在的 markdown 包裹
         if raw.hasPrefix("```") {
@@ -754,21 +948,123 @@ actor CloudTranscriptionService {
 
         // 检查是否有按行区分说话人的模式（如 "张三: xxx\n李四: yyy"）
         let lines = raw.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        var parsedLines: [CloudDiarizedSentence] = []
-        for line in lines {
-            if let colonIdx = line.firstIndex(of: "：") ?? line.firstIndex(of: ":") {
-                let spk = String(line[..<colonIdx]).trimmingCharacters(in: .whitespaces)
-                let txt = String(line[line.index(after: colonIdx)...]).trimmingCharacters(in: .whitespaces)
-                if !txt.isEmpty {
-                    parsedLines.append(CloudDiarizedSentence(speaker: spk, text: txt))
+        return lines.map { line in
+            if let colon = line.firstIndex(where: { $0 == "：" || $0 == ":" }) {
+                let speaker = String(line[..<colon]).trimmingCharacters(in: .whitespaces)
+                let text = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
+                if !text.isEmpty, contextSpeakers.contains(speaker) ||
+                    (!speaker.allSatisfy(\.isNumber) && CloudDiarizedSentence.isAnonymousProviderID(speaker)) {
+                    return CloudDiarizedSentence(speaker: speaker, text: text)
                 }
             }
+            return CloudDiarizedSentence(text: line)
         }
-        if !parsedLines.isEmpty {
-            return parsedLines
-        }
+    }
+}
 
-        // 终极兜底：单句纯文本直接赋予 fallbackSpeaker
-        return [CloudDiarizedSentence(speaker: fallbackSpeaker, text: raw)]
+extension CloudTranscriptionService {
+    // Azure Speech: https://learn.microsoft.com/azure/ai-services/speech-service/mai-transcribe
+    nonisolated static func azureSpeechEndpoint(_ rawValue: String) -> URL? {
+        let path = "/speechtotext/transcriptions:transcribe"
+        let query = "api-version=2025-10-15"
+        let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let parts = URLComponents(string: value),
+              parts.scheme?.lowercased() == "https", let host = parts.host?.lowercased(),
+              parts.user == nil, parts.password == nil, parts.fragment == nil,
+              parts.port == nil || parts.port == 443,
+              parts.percentEncodedPath == "" || parts.percentEncodedPath == "/" || parts.percentEncodedPath == path,
+              parts.percentEncodedQuery == nil || parts.percentEncodedQuery == query else { return nil }
+
+        // Only the resource name or regional name may vary. Rebuild the URL from the validated host.
+        let pattern = #"^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:cognitiveservices\.azure\.com|api\.cognitive\.microsoft\.com)$"#
+        guard host.range(of: pattern, options: .regularExpression) != nil else { return nil }
+        return URL(string: "https://\(host)\(path)?\(query)")
+    }
+
+    private final class AzureSpeechRedirectDelegate: NSObject, URLSessionTaskDelegate {
+        static let shared = AzureSpeechRedirectDelegate()
+
+        func urlSession(_ session: URLSession, task: URLSessionTask,
+                        willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                        completionHandler: @escaping @Sendable (URLRequest?) -> Void) {
+            // A redirected upload would disclose the recording and Azure subscription key.
+            completionHandler(nil)
+        }
+    }
+
+    private struct AzureTranscript: Decodable {
+        struct Phrase: Decodable {
+            struct Word: Decodable {
+                let text: String?
+                let offsetMilliseconds: Double?
+                let durationMilliseconds: Double?
+            }
+            let text: String
+            let speaker: Int?
+            let offsetMilliseconds: Double?
+            let durationMilliseconds: Double?
+            let words: [Word]?
+        }
+        let phrases: [Phrase]?
+        let combinedPhrases: [Phrase]?
+    }
+
+    private func sendAzureSpeech(
+        audio: Data, fileExtension: String = "wav", model: CloudModel, apiKey: String, hotwords: String,
+        contextSpeakers: [String] = [], diarize: Bool = false
+    ) async throws -> [CloudDiarizedSentence] {
+        guard let url = Self.azureSpeechEndpoint(model.apiURL) else {
+            throw CloudTranscriptionError.invalidURL(model.apiURL)
+        }
+        var definition: [String: Any] = [
+            "enhancedMode": ["enabled": true, "model": model.modelName, "modelOptions": ["timestamps": "segment"]]
+        ]
+        if diarize { definition["diarization"] = ["enabled": true] }
+        let terms = hotwords.components(separatedBy: CharacterSet(charactersIn: " ,，、;；\n\t|"))
+        let phrases = (contextSpeakers + terms).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("Speaker_") }
+        if !phrases.isEmpty { definition["phraseList"] = ["phrases": Array(phrases.prefix(10_000))] }
+
+        let boundary = "Boundary-\(UUID().uuidString)"
+        let mimeTypes = ["wav": "audio/wav", "mp3": "audio/mpeg", "flac": "audio/flac", "ogg": "audio/ogg", "opus": "audio/ogg"]
+        guard let mimeType = mimeTypes[fileExtension] else {
+            throw CloudTranscriptionError.unsupportedAudioProtocol(fileExtension)
+        }
+        var body = Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"definition\"\r\nContent-Type: application/json\r\n\r\n".utf8)
+        body.append(try JSONSerialization.data(withJSONObject: definition))
+        body.append(Data("\r\n--\(boundary)\r\nContent-Disposition: form-data; name=\"audio\"; filename=\"audio.\(fileExtension)\"\r\nContent-Type: \(mimeType)\r\n\r\n".utf8))
+        body.append(audio)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+
+        var request = URLRequest(url: url)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 180
+        request.setValue(apiKey.trimmingCharacters(in: .whitespacesAndNewlines), forHTTPHeaderField: "Ocp-Apim-Subscription-Key")
+        request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        request.httpBody = body
+        let (data, _) = try await executeWithRetry(request: request, redirectDelegate: AzureSpeechRedirectDelegate.shared)
+
+        let result = try JSONDecoder().decode(AzureTranscript.self, from: data)
+        guard result.phrases != nil || result.combinedPhrases != nil else {
+            throw CloudTranscriptionError.decodingError("Azure Speech 响应缺少转写结果")
+        }
+        // Silence produces empty arrays. For text-only calls prefer the service's combined transcript.
+        let candidates = diarize ? (result.phrases ?? []) : (result.combinedPhrases ?? [])
+        let fallback = diarize ? result.combinedPhrases : result.phrases
+        let chosen = candidates.isEmpty ? (fallback ?? []) : candidates
+        return chosen.compactMap { phrase in
+            let text = phrase.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { return nil }
+            let start = phrase.offsetMilliseconds.map { $0 / 1000 }
+            let end = start.flatMap { t in phrase.durationMilliseconds.map { t + $0 / 1000 } }
+            let words = (phrase.words ?? []).compactMap { word -> CloudDiarizedSentence.Word? in
+                guard let text = word.text else { return nil }
+                let from = word.offsetMilliseconds.map { $0 / 1000 }
+                let until = from.flatMap { t in word.durationMilliseconds.map { t + $0 / 1000 } }
+                return .init(text: text, start: from, end: until)
+            }
+            return CloudDiarizedSentence(speaker: phrase.speaker.map { "Speaker_\($0)" } ?? "?",
+                                         text: text, startTime: start, endTime: end, words: words)
+        }
     }
 }

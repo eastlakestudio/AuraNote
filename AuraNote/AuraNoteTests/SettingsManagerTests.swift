@@ -19,6 +19,22 @@ final class SettingsManagerTests: XCTestCase {
         super.tearDown()
     }
     
+    func testFirstSessionIsOfflineAndExplicitChoicesArePreserved() {
+        let cloud = CloudModelManager.shared
+        let previousModels = cloud.models
+        cloud.models = CloudModelManager.fallbackModels
+        defer { cloud.models = previousModels }
+
+        let manager = SettingsManager.shared
+        XCTAssertEqual(manager.transcriptionEngine, .localFunASR)
+        XCTAssertEqual(manager.sessionTranscriptionEngine, .localFunASR)
+        manager.transcriptionEngine = .cloudModel
+        XCTAssertEqual(manager.sessionTranscriptionEngine, .cloudModel)
+        manager.sessionTranscriptionEngine = .officialCloud
+        XCTAssertEqual(manager.sessionTranscriptionEngine, .officialCloud)
+        XCTAssertEqual(manager.transcriptionEngine, .cloudModel)
+    }
+
     func testSettingsLoadDefaultValues() {
         let manager = SettingsManager.shared
         manager.load()
@@ -30,6 +46,43 @@ final class SettingsManagerTests: XCTestCase {
         XCTAssertEqual(manager.selectedVoice, "openai/whisper-large-v3")
     }
     
+    func testSpeakerPresetTracksSavedValuesAndManualAdjustments() {
+        let manager = SettingsManager.shared
+        manager.load()
+        XCTAssertEqual(SpeakerPreset.current(in: manager), .standard)
+
+        SpeakerPreset.balanced.apply(to: manager)
+        XCTAssertEqual(manager.matchingThreshold, 0.63)
+        XCTAssertEqual(manager.highConfidenceThreshold, 0.655)
+        XCTAssertEqual(SpeakerPreset.current(in: manager), .balanced)
+
+        manager.pauseWindow = 1.2
+        XCTAssertNil(SpeakerPreset.current(in: manager))
+        XCTAssertEqual(manager.pauseWindow, 1.2)
+        SpeakerPreset.aggressive.apply(to: manager)
+        XCTAssertEqual(manager.incrementalClusteringDistance, 0.55)
+        XCTAssertEqual(manager.pauseWindow, 1.0)
+
+        for preset in SpeakerPreset.allCases {
+            preset.apply(to: manager)
+            manager.load()
+            XCTAssertEqual(SpeakerPreset.current(in: manager), preset)
+        }
+
+        SpeakerPreset.standard.apply(to: manager)
+        XCTAssertEqual(manager.matchingThreshold, 0.55)
+        XCTAssertEqual(manager.highConfidenceThreshold, 0.60)
+    }
+
+    func testExplicitSeparationDistancesSurviveReload() {
+        let manager = SettingsManager.shared
+        manager.incrementalClusteringDistance = 0.36
+        manager.clusterMergeDistance = 0.30
+        manager.load()
+        XCTAssertEqual(manager.incrementalClusteringDistance, 0.36)
+        XCTAssertEqual(manager.clusterMergeDistance, 0.30)
+    }
+
     func testSettingsSaveAndLoad() {
         let manager = SettingsManager.shared
         
@@ -71,20 +124,26 @@ final class SettingsManagerTests: XCTestCase {
 
     func testEngineReadinessWithCloudModelAndKey() {
         let manager = SettingsManager.shared
-        manager.transcriptionEngine = .cloudModel
-
         let cloudManager = CloudModelManager.shared
-        cloudManager.load()
-        let testModelId = "gemini-transcribe"
-        cloudManager.saveApiKey("test_mock_gemini_key_123", for: testModelId)
-
-        // 验证在有 Key 情况下，云端转写引擎就绪，且 isModelAvailable 返回 true
+        let previousModels = cloudManager.models
+        let model = CloudModel(id: "test-audio-\(UUID().uuidString)", name: "Audio", provider: "Test",
+                               apiURL: "https://audio.example.test/v1/chat/completions", modelName: "audio",
+                               isCustom: true, supportsAudio: true)
+        cloudManager.models = [model]
+        defer {
+            cloudManager.deleteApiKey(for: model.id)
+            cloudManager.models = previousModels
+        }
+        XCTAssertEqual(manager.sessionTranscriptionEngine, .localFunASR)
+        XCTAssertTrue(cloudManager.saveApiKey("test-audio-key", for: model.id))
+        // 旧用户已配置可用的语音模型，但还没有独立的引擎偏好。
+        XCTAssertEqual(manager.sessionTranscriptionEngine, .cloudModel)
         XCTAssertTrue(TranscriptionEngineCoordinator.shared.isCloudTranscriptionReady)
         XCTAssertTrue(manager.isCurrentEngineReady)
         XCTAssertTrue(manager.isModelAvailable)
 
-        // 清理测试 Key
-        cloudManager.deleteApiKey(for: testModelId)
+        manager.transcriptionEngine = .localFunASR
+        XCTAssertEqual(manager.sessionTranscriptionEngine, .localFunASR)
     }
 
     func testEngineReadinessWithoutKey() {
@@ -106,10 +165,31 @@ final class SettingsManagerTests: XCTestCase {
 
     func testAutoSwitchToCloudOnLocalModelDeletion() {
         let manager = SettingsManager.shared
+        manager.transcriptionEngine = .localFunASR
         manager.removeAllLocalASRModels()
 
-        // 验证清理本地模型后，引擎自动自适应切换到 cloudModel
-        XCTAssertEqual(manager.transcriptionEngine, .cloudModel)
+        // 2.0.0 起本地离线引擎为 Apple 原生端侧语音（0 MB 免下载），清理旧版 FunASR 缓存后依然保持就绪
+        XCTAssertEqual(manager.transcriptionEngine, .localFunASR)
+        XCTAssertTrue(manager.isCurrentEngineReady)
+        XCTAssertTrue(manager.isModelAvailable)
+    }
+
+    func testLegacyModelCacheSizeCountsOnlyRemovableFiles() throws {
+        let models = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: models) }
+
+        let funASR = models.appendingPathComponent("funasr")
+        let whisperKit = models.appendingPathComponent("argmaxinc")
+        let other = models.appendingPathComponent("other")
+        for directory in [funASR, whisperKit, other] {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        }
+        try Data(repeating: 0, count: 32).write(to: other.appendingPathComponent("unrelated.onnx"))
+        XCTAssertEqual(SettingsManager.legacyModelCacheBytes(in: models), 0)
+
+        try Data(repeating: 0, count: 4).write(to: funASR.appendingPathComponent("model.onnx"))
+        try Data(repeating: 0, count: 8).write(to: whisperKit.appendingPathComponent("model.bin"))
+        XCTAssertEqual(SettingsManager.legacyModelCacheBytes(in: models), 12)
     }
 
     func testEngineDidChangeNotification() {
@@ -127,5 +207,51 @@ final class SettingsManagerTests: XCTestCase {
         manager.transcriptionEngine = .cloudModel
         wait(for: [expectation], timeout: 1.0)
         NotificationCenter.default.removeObserver(observer)
+    }
+
+    func testObservableTrackingFiresOnEngineLocaleAndPrivacyConsentChanges() {
+        let manager = SettingsManager.shared
+        manager.transcriptionEngine = .localFunASR
+
+        var engineChangedCount = 0
+        withObservationTracking {
+            _ = manager.transcriptionEngine
+        } onChange: {
+            engineChangedCount += 1
+        }
+        manager.transcriptionEngine = .officialCloud
+        XCTAssertEqual(engineChangedCount, 1, "切换转写引擎必须触发 SwiftUI @Observable 视图刷新")
+
+        var localeChangedCount = 0
+        withObservationTracking {
+            _ = manager.appleSpeechLocale
+        } onChange: {
+            localeChangedCount += 1
+        }
+        manager.appleSpeechLocale = "en-US"
+        XCTAssertEqual(localeChangedCount, 1, "切换 Apple 原生识别语言必须触发 SwiftUI @Observable 视图刷新")
+
+        // 按云服务商隔离的隐私同意读写与 @Observable 追踪
+        XCTAssertFalse(manager.hasOfficialCloudPrivacyConsent(for: .aliyunQwen))
+        XCTAssertFalse(manager.hasOfficialCloudPrivacyConsent(for: .microsoftMAI))
+
+        var consentChangedCount = 0
+        withObservationTracking {
+            _ = manager.hasOfficialCloudPrivacyConsent(for: .aliyunQwen)
+        } onChange: {
+            consentChangedCount += 1
+        }
+        manager.setOfficialCloudPrivacyConsent(true, for: .aliyunQwen)
+        XCTAssertEqual(consentChangedCount, 1)
+        XCTAssertTrue(manager.hasOfficialCloudPrivacyConsent(for: .aliyunQwen))
+        XCTAssertFalse(manager.hasOfficialCloudPrivacyConsent(for: .microsoftMAI), "阿里云百炼授权不得串通替代 Microsoft MAI 授权")
+
+        // 验证 BYOK 显示名不再含有误导性的“免费 / Free”字样
+        XCTAssertFalse(TranscriptionEngineType.cloudModel.displayName.contains("免费"))
+        XCTAssertFalse(TranscriptionEngineType.cloudModel.displayName.lowercased().contains("free"))
+
+        // 验证调试开关仅在 Debug 构建开放，Release 正式版彻底禁用
+        XCTAssertTrue(SettingsManager.isDebugOptionAvailable(isDebugBuild: true))
+        XCTAssertFalse(SettingsManager.isDebugOptionAvailable(isDebugBuild: false))
     }
 }

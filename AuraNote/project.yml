@@ -3,19 +3,21 @@ options:
   bundleIdPrefix: com.eastlakestudio
   deploymentTarget:
     iOS: "17.0"
-    macOS: "14.0"
-  xcodeVersion: "16.0"
+    macOS: "15.5"
+  xcodeVersion: "26.0"
   generateEmptyDirectories: true
 
 packages:
+  CommunityDiarizationRuntime:
+    path: Libraries/CommunityDiarizationRuntime
   WhisperKit:
     url: https://github.com/argmaxinc/WhisperKit.git
     from: 0.9.0
 
 settings:
   base:
-    MARKETING_VERSION: "1.2.1"
-    CURRENT_PROJECT_VERSION: "7"
+    MARKETING_VERSION: "2.0.0"
+    CURRENT_PROJECT_VERSION: "19"
     DEVELOPMENT_TEAM: "J4RT98GF7B"
     SWIFT_VERSION: "5.9"
 
@@ -25,7 +27,11 @@ targets:
     supportedDestinations: [iOS, macOS]
     sources:
       - AuraNote
+      - path: Libraries/CommunityDiarization
+        type: folder
+        buildPhase: resources
     dependencies:
+      - package: CommunityDiarizationRuntime
       - package: WhisperKit
     settings:
       base:
@@ -45,8 +51,15 @@ targets:
           set -e
           FRAMEWORKS_DIR="${BUILT_PRODUCTS_DIR}/${FRAMEWORKS_FOLDER_PATH}"
           mkdir -p "$FRAMEWORKS_DIR"
+          identity=-
+          if [ "$PLATFORM_NAME" = macosx ] && [ "${CODE_SIGNING_ALLOWED:-}" = YES ]; then
+            identity="${EXPANDED_CODE_SIGN_IDENTITY:?Missing macOS signing identity for embedded libraries}"
+          fi
           for dylib in libsherpa-onnx-c-api.dylib libsherpa-onnx-cxx-api.dylib libonnxruntime.1.27.0.dylib libonnxruntime.dylib; do
             cp -f "${SRCROOT}/Libraries/sherpa-onnx/lib/$dylib" "$FRAMEWORKS_DIR/"
+            if [ "$PLATFORM_NAME" = macosx ]; then
+              /usr/bin/codesign --force --sign "$identity" "$FRAMEWORKS_DIR/$dylib"
+            fi
           done
         basedOnDependencyAnalysis: false
       - name: "Copy SherpaOnnx Models"
@@ -60,6 +73,7 @@ targets:
     info:
       path: AuraNote/Info.plist
       properties:
+        SKIncludeConsumableInAppPurchaseHistory: true
         CFBundleName: AuraNote
         CFBundleDisplayName: 听纪
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
@@ -76,7 +90,7 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         NSMicrophoneUsageDescription: "听纪需要访问麦克风以录制会议音频"
-        NSSpeechRecognitionUsageDescription: "听纪需要语音识别权限以进行实时语音转写"
+        NSSpeechRecognitionUsageDescription: "听纪需要使用 macOS 原生端侧语音识别权限，在本机离线将会议录音转换为文字"
         LSApplicationCategoryType: "public.app-category.productivity"
     entitlements:
       path: AuraNote/AuraNote.entitlements
@@ -109,6 +123,9 @@ schemes:
       targets:
         AuraNote: [run, test, profile, analyze, archive]
         AuraNoteTests: [test]
+    run:
+      config: Debug
+      storeKitConfiguration: AuraNote/Resources/AuraNoteQuota.storekit
     archive:
       config: Release
     test:

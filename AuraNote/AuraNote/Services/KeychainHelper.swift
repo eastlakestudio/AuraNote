@@ -7,130 +7,108 @@ enum KeychainHelper {
     private static let service = "com.eastlakestudio.auranote"
     static let defaultTokenKey = "llm_token"
 
-    /// 进程内临时安全内存缓存
+    private static let lock = NSLock()
     private static var inMemoryCache: [String: String] = [:]
-    private static let persistentFallbackPrefix = "auranote_keychain_fallback_"
+    private static let legacyPrefix = "auranote_keychain_fallback_"
 
-    // MARK: - 沙盒持久化兜底（保障系统 Keychain 异常或沙盒受限时跨进程重启不丢失凭证）
-
-    private static func savePersistentFallback(_ value: String, forKey key: String) {
-        let storageKey = persistentFallbackPrefix + key
-        let encoded = Data(value.utf8).base64EncodedString()
-        UserDefaults.standard.set(encoded, forKey: storageKey)
-        UserDefaults.standard.synchronize()
+    private static func itemQuery(for key: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: key,
+        ]
     }
 
-    private static func readPersistentFallback(forKey key: String) -> String? {
-        let storageKey = persistentFallbackPrefix + key
-        guard let encoded = UserDefaults.standard.string(forKey: storageKey),
-              let data = Data(base64Encoded: encoded),
-              let decoded = String(data: data, encoding: .utf8),
-              !decoded.isEmpty else {
-            return nil
-        }
-        return decoded
-    }
-
-    private static func deletePersistentFallback(forKey key: String) {
-        let storageKey = persistentFallbackPrefix + key
-        UserDefaults.standard.removeObject(forKey: storageKey)
-        UserDefaults.standard.synchronize()
+    private static func store(_ value: String, forKey key: String) -> OSStatus {
+        let query = itemQuery(for: key)
+        let data = Data(value.utf8)
+        var item = query
+        item[kSecValueData as String] = data
+        // On macOS retain the login keychain used by earlier releases.
+        #if !os(macOS)
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        #endif
+        let status = SecItemAdd(item as CFDictionary, nil)
+        guard status == errSecDuplicateItem else { return status }
+        let attributes = [kSecValueData as String: data]
+        return SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
     }
 
     /// 供单元测试清除内存缓存，模拟进程完全退出重启
     static func clearInMemoryCacheForTesting() {
-        inMemoryCache.removeAll()
+        lock.withLock { inMemoryCache.removeAll() }
     }
 
-    // MARK: - Public API
+    /// 迁移升级前留下的配置副本，钥匙串暂不可用时留待下次重试。
+    static func migrateLegacyEntries() {
+        for entry in UserDefaults.standard.dictionaryRepresentation().keys where entry.hasPrefix(legacyPrefix) {
+            _ = read(forKey: String(entry.dropFirst(legacyPrefix.count)))
+        }
+    }
 
-    /// 将字符串写入 Keychain（带本地持久化双重保险）
     @discardableResult
     static func save(_ value: String, forKey key: String) -> Bool {
-        guard let data = value.data(using: .utf8) else { return false }
-
-        // 统一更新内存缓存与沙盒持久化兜底
-        inMemoryCache[key] = value
-        savePersistentFallback(value, forKey: key)
-
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
-            kSecValueData as String: data,
-            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
-        ]
-
-        let status = SecItemAdd(query as CFDictionary, nil)
-        if status == errSecSuccess {
-            AppLog.info("[KeychainHelper] Keychain save success for: \(key)")
-            return true
-        } else if status == errSecDuplicateItem {
-            // 已存在该条目，执行就地更新
-            let updateQuery: [String: Any] = [
-                kSecClass as String: kSecClassGenericPassword,
-                kSecAttrService as String: service,
-                kSecAttrAccount as String: key
-            ]
-            let attributesToUpdate: [String: Any] = [
-                kSecValueData as String: data,
-                kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock
-            ]
-            let updateStatus = SecItemUpdate(updateQuery as CFDictionary, attributesToUpdate as CFDictionary)
-            if updateStatus == errSecSuccess {
-                AppLog.info("[KeychainHelper] Keychain update success for: \(key)")
-                return true
-            } else {
-                AppLog.warn("[KeychainHelper] Keychain update failed (\(updateStatus)), fallback saved")
-                return true
+        guard !value.isEmpty else { return delete(forKey: key) }
+        return lock.withLock {
+            let status = store(value, forKey: key)
+            guard status == errSecSuccess else {
+                AppLog.warn("[KeychainHelper] Keychain write failed (\(status))")
+                return false
             }
-        } else {
-            AppLog.warn("[KeychainHelper] Keychain add failed (\(status)), fallback saved")
+            inMemoryCache[key] = value
+            UserDefaults.standard.removeObject(forKey: legacyPrefix + key)
             return true
         }
     }
 
-    /// 从 Keychain 读取字符串（优先 Keychain，回退沙盒持久化）
     static func read(forKey key: String) -> String? {
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key,
-            kSecReturnData as String: true,
-            kSecMatchLimit as String: kSecMatchLimitOne
-        ]
+        lock.withLock {
+            var query = itemQuery(for: key)
+            query[kSecReturnData as String] = true
+            query[kSecMatchLimit as String] = kSecMatchLimitOne
 
-        var result: AnyObject?
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+            var result: AnyObject?
+            let status = SecItemCopyMatching(query as CFDictionary, &result)
+            let defaults = UserDefaults.standard
+            let legacyKey = legacyPrefix + key
 
-        if status == errSecSuccess, let data = result as? Data, let str = String(data: data, encoding: .utf8), !str.isEmpty {
-            inMemoryCache[key] = str
-            return str
+            if status == errSecSuccess,
+               let data = result as? Data,
+               let value = String(data: data, encoding: .utf8), !value.isEmpty {
+                inMemoryCache[key] = value
+                defaults.removeObject(forKey: legacyKey)
+                return value
+            }
+
+            if let encoded = defaults.string(forKey: legacyKey),
+               let data = Data(base64Encoded: encoded),
+               let value = String(data: data, encoding: .utf8), !value.isEmpty {
+                let migrationStatus = store(value, forKey: key)
+                guard migrationStatus == errSecSuccess else {
+                    AppLog.warn("[KeychainHelper] Legacy key migration pending (\(migrationStatus))")
+                    return inMemoryCache[key]
+                }
+                inMemoryCache[key] = value
+                defaults.removeObject(forKey: legacyKey)
+                return value
+            }
+
+            return status == errSecItemNotFound ? nil : inMemoryCache[key]
         }
-
-        // 系统 Keychain 未命中或权限受阻，从沙盒持久化安全存储恢复
-        if let fallback = readPersistentFallback(forKey: key), !fallback.isEmpty {
-            inMemoryCache[key] = fallback
-            return fallback
-        }
-
-        return inMemoryCache[key]
     }
 
-    /// 从 Keychain 删除条目
     @discardableResult
     static func delete(forKey key: String) -> Bool {
-        inMemoryCache.removeValue(forKey: key)
-        deletePersistentFallback(forKey: key)
-
-        let query: [String: Any] = [
-            kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: service,
-            kSecAttrAccount as String: key
-        ]
-
-        let status = SecItemDelete(query as CFDictionary)
-        return status == errSecSuccess || status == errSecItemNotFound || status == -60005
+        lock.withLock {
+            let status = SecItemDelete(itemQuery(for: key) as CFDictionary)
+            guard status == errSecSuccess || status == errSecItemNotFound else {
+                AppLog.warn("[KeychainHelper] Keychain deletion failed (\(status))")
+                return false
+            }
+            inMemoryCache.removeValue(forKey: key)
+            UserDefaults.standard.removeObject(forKey: legacyPrefix + key)
+            return true
+        }
     }
 
     // MARK: - 云端模型 API-Key 安全存取
@@ -152,17 +130,9 @@ enum KeychainHelper {
         return save(trimmed, forKey: key)
     }
 
-    /// 从 Keychain 读取指定云端模型的 API Key（优先专属 Key，回退默认全局 Token）
+    /// 从 Keychain 读取指定模型的专属 API Key
     static func readAPIKey(forModelId modelId: String) -> String? {
-        let key = keychainKey(forModelId: modelId)
-        if let modelSpecificKey = read(forKey: key), !modelSpecificKey.isEmpty {
-            return modelSpecificKey
-        }
-        // 回退兼容全局配置
-        if let fallback = read(forKey: defaultTokenKey), !fallback.isEmpty {
-            return fallback
-        }
-        return nil
+        read(forKey: keychainKey(forModelId: modelId))
     }
 
     /// 从 Keychain 删除指定云端模型的 API Key

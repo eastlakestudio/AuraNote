@@ -1,0 +1,22 @@
+# 任务清单：去掉 AuraNote 下载赠送
+
+- [ ] **阶段 1：设计与方案确认**
+  - [x] 梳理客户端、云端网关、官网与文档中全部“下载赠送”逻辑与文案
+  - [x] 绘制 `CloudQuotaStoreSheet` 与 `SettingsCloudEngineCard` UI 草稿并用 `macos-native-ui-design` 审阅
+  - [x] 编写实施方案 `doc/dev-process/plan_20261216_remove_download_gift.md`
+- [ ] **阶段 2：macOS 客户端改造**
+  - [ ] 修改 `AuraNote/AuraNote/Views/CloudQuotaStoreSheet.swift`（去掉赠礼标题与提示行，保留启动介绍弹窗，落实 macOS 原生 UI 审阅微调）
+  - [ ] 修改 `AuraNote/AuraNote/Views/SettingsCloudEngineCard.swift`（移除“已获赠”副标题展示）
+  - [ ] 更新 `AuraNote/AuraNote/Models/CloudQuotaModels.swift` 与 `Services/TranscriptionEngine.swift` 注释
+- [ ] **阶段 3：云端网关改造**
+  - [ ] 修改 `../scanMan/cloud/worker/speech-jws.js`（`auranote.defaultWelcomeSeconds` 设为 `0`，不影响 VoxNotes 与存量余额）
+  - [ ] 更新 `../scanMan/cloud/worker/selftest-speech-gateway.mjs` 并执行网关自测
+- [ ] **阶段 4：官网与文档同步**
+  - [ ] 更新 `index.html` 中英文文案
+  - [ ] 更新 `PRIVACY.md` 与 `PRIVACY.html`
+  - [ ] 更新 `AppStore/2.0.0/listing.md`、`review-notes.md`、`release-review.md`
+  - [ ] 更新 `README.md` 与 `prd.md`
+- [ ] **阶段 5：单元测试与界面实机核验**
+  - [ ] 更新并运行 `AuraNoteTests` 单元测试
+  - [ ] 启动 Debug 应用核验首次启动 `CloudQuotaStoreSheet` 与设置页 `SettingsCloudEngineCard` 视觉效果
+  - [ ] 编写并保存 `doc/dev-process/walkthrough_20261216_remove_download_gift.md`

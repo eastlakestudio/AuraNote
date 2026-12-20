@@ -1,44 +1,183 @@
 import Foundation
 import SQLite3
 
+extension Notification.Name {
+    static let contactDirectoryDidChange = Notification.Name("AuraNote.contactDirectoryDidChange")
+}
+
+struct ContactActivity {
+    var hasVoiceprint = false
+    var meetings = 0
+    var clips = 0
+    var seconds: Double = 0
+}
+
 // MARK: - Contacts CRUD 扩展
 
 extension DatabaseManager {
 
-    func deleteContact(id: String) throws {
-        guard sqlite3_exec(db, "BEGIN TRANSACTION", nil, nil, nil) == SQLITE_OK else {
-            throw DBError.executeFailed("BEGIN TRANSACTION: " + lastError)
+    private func runContactStatement(_ sql: String, _ values: [String], row: (OpaquePointer?) -> Void = { _ in }) throws {
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+            throw DBError.prepareFailed(lastError)
         }
+        defer { sqlite3_finalize(stmt) }
+        for (offset, value) in values.enumerated() {
+            sqlite3_bind_text(stmt, Int32(offset + 1), value.cString, -1, SQLITE_TRANSIENT)
+        }
+        var result = sqlite3_step(stmt)
+        while result == SQLITE_ROW {
+            row(stmt)
+            result = sqlite3_step(stmt)
+        }
+        guard result == SQLITE_DONE else { throw DBError.executeFailed(lastError) }
+    }
+
+    func deleteContact(id: String) throws {
+        try deleteContacts(ids: [id])
+    }
+
+    func deleteContacts(ids: Set<String>) throws {
+        try beginTransaction()
         do {
-            // 清空关联的 speech_clips 的 contact_id
-            let updateSQL = "UPDATE speech_clips SET contact_id = NULL WHERE contact_id = ?"
-            var stmt: OpaquePointer?
-            guard sqlite3_prepare_v2(db, updateSQL, -1, &stmt, nil) == SQLITE_OK else {
-                throw DBError.prepareFailed("UPDATE speech_clips: " + lastError)
+            for id in ids {
+                try runContactStatement("UPDATE speech_clips SET contact_id = NULL WHERE contact_id = ?", [id])
+                try runContactStatement("DELETE FROM contacts WHERE id = ?", [id])
             }
-            sqlite3_bind_text(stmt, 1, id.cString, -1, SQLITE_TRANSIENT)
-            guard sqlite3_step(stmt) == SQLITE_DONE else {
-                sqlite3_finalize(stmt)
-                throw DBError.executeFailed("UPDATE step: " + lastError)
-            }
-            sqlite3_finalize(stmt)
-
-            let deleteSQL = "DELETE FROM contacts WHERE id = ?"
-            guard sqlite3_prepare_v2(db, deleteSQL, -1, &stmt, nil) == SQLITE_OK else {
-                throw DBError.prepareFailed("DELETE contacts: " + lastError)
-            }
-            sqlite3_bind_text(stmt, 1, id.cString, -1, SQLITE_TRANSIENT)
-            guard sqlite3_step(stmt) == SQLITE_DONE else {
-                sqlite3_finalize(stmt)
-                throw DBError.executeFailed("DELETE step: " + lastError)
-            }
-            sqlite3_finalize(stmt)
-
-            guard sqlite3_exec(db, "COMMIT", nil, nil, nil) == SQLITE_OK else {
-                throw DBError.executeFailed("COMMIT: " + lastError)
-            }
+            try commitTransaction()
         } catch {
-            sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
+            try? rollbackTransaction()
+            throw error
+        }
+    }
+
+    func saveContactProfile(_ contact: Contact, previousName: String?) throws {
+        try beginTransaction()
+        do {
+            try saveContact(contact)
+            if let previousName, previousName != contact.name {
+                try runContactStatement("UPDATE speech_clips SET speaker_label = ? WHERE contact_id = ? AND speaker_label = ?",
+                                        [contact.name, contact.id, previousName])
+                try renameInMeetingRosters(contact: contact, previousName: previousName)
+            }
+            try commitTransaction()
+        } catch {
+            try? rollbackTransaction()
+            throw error
+        }
+    }
+
+    // Rosters store names. Linked clips identify their owner even when two contacts share a name.
+    private func renameInMeetingRosters(contact: Contact, previousName: String) throws {
+        var hasNamesake = false
+        try runContactStatement("SELECT 1 FROM contacts WHERE name = ? AND id != ? LIMIT 1",
+                                [previousName, contact.id]) { _ in hasNamesake = true }
+        let sql = """
+        WITH linked AS (SELECT DISTINCT meeting_id FROM speech_clips WHERE contact_id = ?),
+             ambiguous AS (SELECT DISTINCT meeting_id FROM speech_clips WHERE speaker_label = ?
+                           AND (contact_id IS NULL OR contact_id != ?))
+        SELECT m.id, m.attendees, m.id IN linked, m.id IN ambiguous
+        FROM meetings m WHERE m.id IN linked OR length(m.attendees) > 0
+        """
+        var updates: [(String, String)] = []
+        try runContactStatement(sql, [contact.id, previousName, contact.id]) { stmt in
+            let names = MeetingAttendees.names(in: columnOptionalText(stmt, index: 1))
+            let linked = sqlite3_column_int(stmt, 2) != 0
+            let canReplace = !hasNamesake && sqlite3_column_int(stmt, 3) == 0 && names.contains(previousName)
+            guard linked || canReplace else { return }
+            var result = canReplace ? names.map { $0 == previousName ? contact.name : $0 } : names
+            if !result.contains(contact.name) { result.append(contact.name) }
+            if result != names { updates.append((columnText(stmt, index: 0), MeetingAttendees.store(result))) }
+        }
+        for (id, value) in updates { try updateMeetingAttendees(id: id, attendees: value) }
+    }
+
+    func assignDirectoryClip(_ clip: SpeechClip, to contact: Contact, creatingContact: Bool = false) throws {
+        try beginTransaction()
+        do {
+            let sql = """
+            SELECT m.attendees, c.id, c.name FROM speech_clips s JOIN meetings m ON m.id = s.meeting_id
+            LEFT JOIN contacts c ON c.id = s.contact_id WHERE s.id = ? AND m.id = ?
+            """
+            var names: [String]?
+            var oldContact: (id: String, name: String)?
+            try runContactStatement(sql, [clip.id, clip.meetingId]) { stmt in
+                names = MeetingAttendees.names(in: columnOptionalText(stmt, index: 0))
+                if let id = columnOptionalText(stmt, index: 1) { oldContact = (id, columnText(stmt, index: 2)) }
+            }
+            guard let names else { throw DBError.executeFailed(loc("no_speech_records")) }
+            if creatingContact { try saveContact(contact) }
+            try updateSpeechClipContact(clipId: clip.id, speakerLabel: contact.name, contactId: contact.id, isManualEdit: true)
+
+            var revised = names
+            if let oldContact, oldContact.name != contact.name, names.contains(oldContact.name) {
+                var stillUsed = false
+                let check = """
+                SELECT 1 FROM contacts WHERE name = ? AND id != ?
+                UNION ALL SELECT 1 FROM speech_clips WHERE meeting_id = ? AND (contact_id = ? OR speaker_label = ?) LIMIT 1
+                """
+                try runContactStatement(check, [oldContact.name, oldContact.id, clip.meetingId, oldContact.id, oldContact.name]) { _ in
+                    stillUsed = true
+                }
+                if !stillUsed { revised = revised.map { $0 == oldContact.name ? contact.name : $0 } }
+            }
+            if !revised.contains(contact.name) { revised.append(contact.name) }
+            if revised != names {
+                try updateMeetingAttendees(id: clip.meetingId, attendees: MeetingAttendees.store(revised))
+            }
+            try commitTransaction()
+        } catch {
+            try? rollbackTransaction()
+            throw error
+        }
+    }
+
+    /// Directory statistics use the same explicit contact association as the personal meeting history.
+    func fetchContactActivity() -> [String: ContactActivity] {
+        let sql = """
+        SELECT c.id, length(c.voice_embedding) > 0, COUNT(DISTINCT s.meeting_id), COUNT(s.id),
+               COALESCE(SUM(MAX(0.0, s.end_time - s.start_time)), 0.0)
+        FROM contacts c LEFT JOIN speech_clips s ON s.contact_id = c.id
+        GROUP BY c.id
+        """
+        var stmt: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return [:] }
+        defer { sqlite3_finalize(stmt) }
+        var result: [String: ContactActivity] = [:]
+        while sqlite3_step(stmt) == SQLITE_ROW {
+            result[columnText(stmt, index: 0)] = ContactActivity(
+                hasVoiceprint: sqlite3_column_int(stmt, 1) != 0,
+                meetings: Int(sqlite3_column_int64(stmt, 2)),
+                clips: Int(sqlite3_column_int64(stmt, 3)),
+                seconds: sqlite3_column_double(stmt, 4)
+            )
+        }
+        return result
+    }
+
+    @discardableResult
+    func deleteContactClips(contactId: String, meetingId: String? = nil) throws -> [String] {
+        var deleted: [String] = []
+        let sql = "DELETE FROM speech_clips WHERE contact_id = ?" + (meetingId == nil ? "" : " AND meeting_id = ?") + " RETURNING id"
+        try runContactStatement(sql, [contactId, meetingId].compactMap { $0 }) { stmt in
+            deleted.append(columnText(stmt, index: 0))
+        }
+        return deleted
+    }
+
+    @discardableResult
+    func deleteContactClips(contactId: String, clipIds: Set<String>) throws -> [String] {
+        var deleted: [String] = []
+        try beginTransaction()
+        do {
+            let sql = "DELETE FROM speech_clips WHERE contact_id = ? AND id = ? RETURNING id"
+            for clipId in clipIds {
+                try runContactStatement(sql, [contactId, clipId]) { stmt in deleted.append(columnText(stmt, index: 0)) }
+            }
+            try commitTransaction()
+            return deleted
+        } catch {
+            try? rollbackTransaction()
             throw error
         }
     }
@@ -60,29 +199,38 @@ extension DatabaseManager {
         }
     }
 
-    /// 有条件覆盖声纹向量：本次发言时长 ≥ 20 秒则覆盖，否则保留已有声纹
+    /// 用新样本更新联系人声纹：球面滑动平均，避免单场嘈杂录音冲掉历史声纹
+    /// - 无历史声纹或维度变化：直接保存归一化后的新向量
+    /// - 有历史声纹：`normalize((1-α)·old + α·new)`，`α = clamp(时长/60, 0.1, 0.4)`；新样本短于 2 秒时不更新
     /// - Parameters:
     ///   - contactId: 目标联系人 ID
     ///   - newEmbedding: 本次新提取的声纹向量
-    ///   - newDuration: 新样本对应的发言时长（秒），作为覆盖条件判定
+    ///   - newDuration: 新样本对应的发言时长（秒）
     func mergeContactEmbedding(contactId: String, newEmbedding: [Float], newDuration: Float) throws {
-        guard let existing = fetchContactEmbedding(contactId: contactId),
-              existing.count == newEmbedding.count else {
-            // 联系人无声纹存档，或维度不一致 → 直接保存新向量，记录初始时长
-            try saveContactEmbedding(contactId: contactId, embedding: newEmbedding)
-            try updateContactEmbeddingDuration(contactId: contactId, duration: newDuration)
-            AppLog.info("mergeContactEmbedding: first save, duration=\(String(format: "%.1f", newDuration))s")
+        guard !newEmbedding.isEmpty else { return }
+        let existing = fetchContactEmbedding(contactId: contactId)
+        guard let merged = Self.blendedContactEmbedding(existing: existing, new: newEmbedding, newDuration: newDuration) else {
+            AppLog.info("mergeContactEmbedding: skipped, newDuration=\(String(format: "%.1f", newDuration))s too short")
             return
         }
-        // 有条件覆盖：本次发言 ≥ 20 秒才覆盖旧声纹，否则保留已有（短样本不稳定）
-        let minDuration: Float = 20.0
-        if newDuration >= minDuration {
-            try saveContactEmbedding(contactId: contactId, embedding: newEmbedding)
-            try updateContactEmbeddingDuration(contactId: contactId, duration: newDuration)
-            AppLog.info("mergeContactEmbedding: overwrite, newDuration=\(String(format: "%.1f", newDuration))s >= \(String(format: "%.0f", minDuration))s")
-        } else {
-            AppLog.info("mergeContactEmbedding: skipped, newDuration=\(String(format: "%.1f", newDuration))s < \(String(format: "%.0f", minDuration))s, keeping existing")
-        }
+        let hasHistory = existing.map { $0.count == newEmbedding.count } ?? false
+        let total = (hasHistory ? fetchContactEmbeddingDuration(contactId: contactId) : 0) + max(0, newDuration)
+        try saveContactEmbedding(contactId: contactId, embedding: merged)
+        try updateContactEmbeddingDuration(contactId: contactId, duration: total)
+        AppLog.info("mergeContactEmbedding: \(hasHistory ? "blended" : "first save"), newDuration=\(String(format: "%.1f", newDuration))s, total=\(String(format: "%.1f", total))s")
+    }
+
+    /// 声纹融合规则（纯函数，便于测试）。返回 nil 表示不更新。
+    nonisolated static func blendedContactEmbedding(existing: [Float]?, new: [Float], newDuration: Float) -> [Float]? {
+        guard !new.isEmpty else { return nil }
+        let fresh = FastAgglomerativeClusterer.l2Normalize(new)
+        guard let existing, existing.count == new.count else { return fresh }
+        guard newDuration >= 2 else { return nil }
+        let alpha = min(0.4, max(0.1, newDuration / 60))
+        let old = FastAgglomerativeClusterer.l2Normalize(existing)
+        var blended = [Float](repeating: 0, count: old.count)
+        for i in 0..<old.count { blended[i] = (1 - alpha) * old[i] + alpha * fresh[i] }
+        return FastAgglomerativeClusterer.l2Normalize(blended)
     }
 
     /// 读取联系人的累计声纹采样时长
@@ -148,7 +296,7 @@ extension DatabaseManager {
     
     /// 清除单个联系人的声纹特征
     func clearContactEmbedding(contactId: String) throws {
-        let sql = "UPDATE contacts SET voice_embedding = NULL WHERE id = ?"
+        let sql = "UPDATE contacts SET voice_embedding = NULL, voice_embedding_duration = 0 WHERE id = ?"
         var stmt: OpaquePointer?
         guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
             throw DBError.prepareFailed(lastError)
@@ -162,7 +310,7 @@ extension DatabaseManager {
     
     /// 清除所有联系人的声纹特征
     func clearAllContactEmbeddings() throws {
-        let sql = "UPDATE contacts SET voice_embedding = NULL"
+        let sql = "UPDATE contacts SET voice_embedding = NULL, voice_embedding_duration = 0"
         guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
             throw DBError.executeFailed(lastError)
         }
@@ -220,6 +368,33 @@ extension DatabaseManager {
             }
         }
         return [:]
+    }
+
+    /// 把会议声纹的键从临时标签改为最终姓名，供「延续上一次会议」按姓名继承。
+    /// 目标键已存在时取两者归一化后的平均。
+    func renameMeetingEmbedding(meetingId: String, from oldKey: String, to newKey: String) throws {
+        guard oldKey != newKey else { return }
+        var embeddings = fetchMeetingEmbeddings(meetingId: meetingId)
+        guard let vector = embeddings.removeValue(forKey: oldKey) else { return }
+        if let existing = embeddings[newKey], existing.count == vector.count {
+            let a = FastAgglomerativeClusterer.l2Normalize(existing)
+            let b = FastAgglomerativeClusterer.l2Normalize(vector)
+            embeddings[newKey] = FastAgglomerativeClusterer.l2Normalize(zip(a, b).map { $0 + $1 })
+        } else {
+            embeddings[newKey] = vector
+        }
+        try saveMeetingEmbeddings(meetingId: meetingId, embeddings: embeddings)
+    }
+
+    /// 声纹匹配档案：通讯录声纹 + 父会议（「延续上一次会议」）中已出现的说话人
+    func fetchVoiceprintProfiles(parentMeetingId: String?) -> [VoiceprintProfile] {
+        var profiles = fetchContactsWithEmbeddings().map {
+            VoiceprintProfile(id: $0.id, name: $0.name, embedding: $0.embedding, sourceType: .contact)
+        }
+        if let parentMeetingId, !parentMeetingId.isEmpty {
+            profiles += SpeakerIdentityResolver.parentProfiles(from: fetchMeetingEmbeddings(meetingId: parentMeetingId))
+        }
+        return profiles
     }
 
     func fetchAllContacts() -> [Contact] {
@@ -313,52 +488,5 @@ extension DatabaseManager {
         )
         try saveContact(contact)
         try saveContactEmbedding(contactId: speakerId, embedding: embedding)
-    }
-
-    /// 查出系统内所有的声纹档案（包含通讯录联系人及历史会议分析保存的声纹特征向量）
-    func fetchAllKnownVoiceprintProfiles() -> [VoiceprintProfile] {
-        var profiles: [VoiceprintProfile] = []
-        var existingIds = Set<String>()
-
-        // 1. 通讯录已有声纹的联系人
-        let contacts = fetchContactsWithEmbeddings()
-        for c in contacts {
-            profiles.append(VoiceprintProfile(id: c.id, name: c.name, embedding: c.embedding, sourceType: .contact))
-            existingIds.insert(c.id)
-            existingIds.insert(c.name)
-        }
-
-        // 2. 历史会议中保存的声纹向量 (meetings.embedding_blob)
-        let sql = "SELECT id, title, embedding_blob FROM meetings WHERE embedding_blob IS NOT NULL"
-        var stmt: OpaquePointer?
-        if sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK {
-            defer { sqlite3_finalize(stmt) }
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                let meetingId = columnText(stmt, index: 0)
-                if let blob = sqlite3_column_blob(stmt, 2) {
-                    let count = Int(sqlite3_column_bytes(stmt, 2))
-                    let data = Data(bytes: blob, count: count)
-                    if let embs = try? JSONDecoder().decode([String: [Float]].self, from: data) {
-                        for (spkKey, emb) in embs where !emb.isEmpty {
-                            // 跳过 Speaker_ 前缀的历史临时标签（来自往期未命名说话人），
-                            // 否则会导致本期相同 Speaker_ 被错误匹配，无法识别为新参会人
-                            guard !spkKey.hasPrefix("Speaker_") else { continue }
-                            let profileId = "\(meetingId)_\(spkKey)"
-                            if !existingIds.contains(spkKey) && !existingIds.contains(profileId) {
-                                profiles.append(VoiceprintProfile(
-                                    id: profileId,
-                                    name: spkKey,
-                                    embedding: emb,
-                                    sourceType: .priorSession
-                                ))
-                                existingIds.insert(profileId)
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        return profiles
     }
 }

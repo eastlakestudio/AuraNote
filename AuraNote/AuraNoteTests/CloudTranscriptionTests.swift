@@ -55,40 +55,87 @@ final class CloudTranscriptionTests: XCTestCase {
 
     // MARK: - 模型能力识别测试
 
-    func testCloudModelAudioCapability() {
+    func testCloudModelAudioCapability() throws {
         let manager = CloudModelManager.shared
         manager.load()
-        let models = manager.models
+        // 新安装只提供自定义语音入口。纯纪要模型不应成为首次转写的候选项。
+        let audioModels = manager.models.filter(\.isAudioTranscribeCapable)
+        XCTAssertEqual(audioModels.map(\.id), ["custom"])
+        let audio = try XCTUnwrap(audioModels.first)
+        XCTAssertTrue(audio.isCustomConfigurable)
+        XCTAssertEqual(audio.audioEndpointType, .chatAudio)
+        let summary = try XCTUnwrap(manager.models.first { $0.id == "custom-summary" })
+        XCTAssertTrue(summary.isTextSummaryCapable)
+        XCTAssertFalse(summary.isAudioTranscribeCapable)
+    }
 
-        // 验证 MAI-Transcribe-2 具备音频能力
-        if let mai = models.first(where: { $0.id == "mai-transcribe-2" }) {
-            XCTAssertTrue(mai.isAudioTranscribeCapable)
-            XCTAssertEqual(mai.audioEndpointType, .chatAudio)
-        } else {
-            XCTFail("未找到 mai-transcribe-2 模型")
+    func testAzureSpeechNormalizesOnlyResourceEndpoints() {
+        let root = "https://meeting-01.cognitiveservices.azure.com"
+        let path = "/speechtotext/transcriptions:transcribe"
+        let expected = root + path + "?api-version=2025-10-15"
+        for value in [root, root + "/", root + path, expected] {
+            XCTAssertEqual(CloudTranscriptionService.azureSpeechEndpoint(value)?.absoluteString, expected)
+        }
+        XCTAssertNotNil(CloudTranscriptionService.azureSpeechEndpoint("https://eastus.api.cognitive.microsoft.com"))
+        for value in ["", "http://meeting.cognitiveservices.azure.com", root + ":8443", root + "/other",
+                      root + ".example.org", "https://user@meeting.cognitiveservices.azure.com", root + "/?key=x"] {
+            XCTAssertNil(CloudTranscriptionService.azureSpeechEndpoint(value))
+        }
+    }
+
+    func testAzureSpeechUploadsAudioAndParsesTextSpeakersAndTimestamps() async throws {
+        let service = CloudTranscriptionService(session: URLSession(configuration: mockSessionConfig(MockTranscriptionURLProtocol.self)))
+        let model = CloudModel(id: "mai-transcribe-2", name: "Microsoft MAI", provider: "Microsoft",
+                               apiURL: "https://example.cognitiveservices.azure.com", modelName: "MAI-Transcribe-2.5",
+                               supportsAudio: true, audioEndpointType: .azureSpeech)
+        let samples = [Float](repeating: 0.1, count: 8_000)
+        let wav = WAVDataEncoder.encodeToWAVData(samples: samples, sampleRate: 16_000)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathExtension("wav")
+        try wav.write(to: file)
+        defer {
+            MockTranscriptionURLProtocol.azureResponse = nil
+            try? FileManager.default.removeItem(at: file)
         }
 
-        // 验证 Gemini 3.5 Transcribe 具备音频能力
-        if let gemini = models.first(where: { $0.id == "gemini-transcribe" }) {
-            XCTAssertTrue(gemini.isAudioTranscribeCapable)
-            XCTAssertEqual(gemini.audioEndpointType, .chatAudio)
-        } else {
-            XCTFail("未找到 gemini-transcribe 模型")
+        // Only the injected URLProtocol handles this request. Never transmit a subscription key in this test.
+        MockTranscriptionURLProtocol.azureResponse = { request in
+            XCTAssertEqual(request.url?.absoluteString, "https://example.cognitiveservices.azure.com/speechtotext/transcriptions:transcribe?api-version=2025-10-15")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Ocp-Apim-Subscription-Key"), "test-subscription-key")
+            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+            var data = request.httpBody ?? Data()
+            if let stream = request.httpBodyStream {
+                stream.open()
+                defer { stream.close() }
+                var buffer = [UInt8](repeating: 0, count: 4096)
+                while true {
+                    let count = stream.read(&buffer, maxLength: buffer.count)
+                    guard count > 0 else { break }
+                    data.append(buffer, count: count)
+                }
+            }
+            XCTAssertNotNil(data.range(of: wav))
+            let body = String(decoding: data, as: UTF8.self)
+            XCTAssertTrue(body.contains("name=\"audio\"; filename=\"audio.wav\""))
+            XCTAssertTrue(body.contains("name=\"definition\""))
+            XCTAssertTrue(body.contains("MAI-Transcribe-2.5"))
+            XCTAssertTrue(body.contains("样例"))
+            if body.contains("\"diarization\"") { XCTAssertTrue(body.contains("\"timestamps\":\"segment\"")) }
+            return Data(#"{"combinedPhrases":[{"text":"合并文本"}],"phrases":[{"speaker":2,"text":"第一句","offsetMilliseconds":100,"durationMilliseconds":300}]}"#.utf8)
         }
+        let text = try await service.transcribeSamples(samples: samples, hotwords: "样例", model: model, apiKey: "test-subscription-key")
+        XCTAssertEqual(text, "合并文本")
+        let fileText = try await service.transcribeAudioFile(fileURL: file, hotwords: "样例", model: model, apiKey: "test-subscription-key")
+        XCTAssertEqual(fileText, "合并文本")
+        let segments = try await service.transcribeAndDiarizeSamples(samples: samples, contextSpeakers: ["样例"], model: model, apiKey: "test-subscription-key")
+        XCTAssertEqual(segments, [CloudDiarizedSentence(speaker: "Speaker_2", text: "第一句", startTime: 0.1, endTime: 0.4)])
 
-        // 验证 Qwen-Audio 具备音频能力
-        if let qwen = models.first(where: { $0.id == "qwen-audio" }) {
-            XCTAssertTrue(qwen.isAudioTranscribeCapable)
-        } else {
-            XCTFail("未找到 qwen-audio 模型")
-        }
+        MockTranscriptionURLProtocol.azureResponse = { _ in Data(#"{"combinedPhrases":[{"text":"纯文字"}]}"#.utf8) }
+        let plain = try await service.transcribeAndDiarizeSamples(samples: samples, contextSpeakers: ["样例"], model: model, apiKey: "test-subscription-key")
+        XCTAssertEqual(plain, [CloudDiarizedSentence(text: "纯文字")])
 
-        // 验证 DeepSeek-V3 为纯文本模型，不具备语音转写能力
-        if let deepseek = models.first(where: { $0.id == "deepseek-chat" }) {
-            XCTAssertFalse(deepseek.isAudioTranscribeCapable)
-        } else {
-            XCTFail("未找到 deepseek-chat 模型")
-        }
+        MockTranscriptionURLProtocol.azureResponse = { _ in Data(#"{"combinedPhrases":[],"phrases":[]}"#.utf8) }
+        let connection = await service.testAudioConnection(model: model, apiKey: "test-subscription-key")
+        XCTAssertTrue(connection.success, connection.message)
     }
 
     // MARK: - 云端服务与异常处理测试
@@ -183,7 +230,6 @@ final class CloudTranscriptionTests: XCTestCase {
             samples: samples,
             sampleRate: 16000,
             contextSpeakers: ["李总", "王经理"],
-            priorSpeaker: "李总",
             model: model,
             apiKey: "mock-gemini-key"
         )
@@ -298,7 +344,102 @@ final class CloudTranscriptionTests: XCTestCase {
         XCTAssertEqual(results[1].text, "没问题，赞同。")
     }
 
+    @MainActor
+    func testOfficialLiveCaptionsKeepOnlyTheirOverlappingVoiceprintInEitherArrivalOrder() {
+        let turns = [
+            AudioRecorder.VoiceprintTurn(start: 10, end: 11, label: "Speaker_A", contactID: nil, embedding: [1, 0]),
+            AudioRecorder.VoiceprintTurn(start: 12, end: 13, label: "Speaker_B", contactID: nil, embedding: [0, 1])
+        ]
+        let sentences = [
+            CloudDiarizedSentence(text: "first", startTime: 0, endTime: 1),
+            CloudDiarizedSentence(text: "between", startTime: 1, endTime: 2),
+            CloudDiarizedSentence(text: "last", startTime: 2, endTime: 3)
+        ]
+        for voiceprintFirst in [true, false] {
+            let recorder = AudioRecorder()
+            recorder.transcriptionEngine = .officialCloud
+            let id = "meeting_chunk_1"
+            recorder.audioChunks = [AudioChunk(id: id, meetingId: "meeting", startTime: 10, endTime: 13, audioSamples: [],
+                                               isTranscribing: true, speakerLabel: nil)]
+            if voiceprintFirst { recorder.applyVoiceprintTurns([id: turns]) }
+            recorder.applyCloudSentences(sentences, toChunkId: id, contacts: [], fallbackRawText: "")
+            if !voiceprintFirst { recorder.applyVoiceprintTurns([id: turns]) }
+            XCTAssertEqual(recorder.audioChunks.compactMap(\.speakerLabel), ["Speaker_A", "?", "Speaker_B"])
+            XCTAssertNil(recorder.audioChunks[1].embedding)
+        }
+    }
+
+    func testUnlabeledChatResponsePreservesTextAndUnknownSpeakers() async {
+        let service = CloudTranscriptionService()
+        let fields = await service.parseDiarizedSentences(content: #"[{"speaker":"张三","text":"一"},{"text":"二"},{"speaker":null,"text":"三"},{"speaker":" ","text":"四"}]"#)
+        XCTAssertEqual(fields.map(\.speaker), ["张三", "?", "?", "?"])
+        XCTAssertEqual(fields.map(\.text), ["一", "二", "三", "四"])
+        let lines = await service.parseDiarizedSentences(content: "10:30 开会\n议程：预算\nSpeaker 1: Hello\n没有标注")
+        XCTAssertEqual(lines.map(\.speaker), ["?", "?", "Speaker 1", "?"])
+        XCTAssertEqual(lines.map(\.text), ["10:30 开会", "议程：预算", "Hello", "没有标注"])
+    }
+
+    func testLabelsAreIndependentAcrossAudioRequests() {
+        let input = ["Speaker_1", "Speaker_2", "Speaker_1", "?", "Alex"].map { CloudDiarizedSentence(speaker: $0, text: "x") }
+        let first = CloudDiarizedSentence.scopeAnonymousSpeakers(input).map(\.speaker)
+        let second = CloudDiarizedSentence.scopeAnonymousSpeakers(input).map(\.speaker)
+        XCTAssertEqual(first[0], first[2])
+        XCTAssertNotEqual(first[0], first[1])
+        XCTAssertNotEqual(first[0], second[0])
+        XCTAssertTrue(MeetingSpeakerNames.isGeneratedLabel(first[0]))
+        XCTAssertEqual(Array(first.suffix(2)), ["?", "Alex"])
+    }
+
+    func testUnlabeledAudioTranscriptionsRemainUnknown() async throws {
+        let service = CloudTranscriptionService(session: URLSession(configuration: mockSessionConfig(MockTranscriptionURLProtocol.self)))
+        let model = CloudModel(id: "test", name: "Audio", provider: "custom", apiURL: "https://example.test/transcriptions",
+                               modelName: "audio", supportsAudio: true, audioEndpointType: .audioTranscriptions)
+        MockTranscriptionURLProtocol.azureResponse = { _ in Data(#"{"text":"Hello"}"#.utf8) }
+        defer { MockTranscriptionURLProtocol.azureResponse = nil }
+        let result = try await service.transcribeOfflineAudio(samples: Array(repeating: 0.1, count: 8000),
+            sampleRate: 16000, meetingId: "test", contextSpeakers: ["Alex"], model: model, apiKey: "test")
+        XCTAssertEqual(result.map(\.speakerLabel), ["?"])
+        XCTAssertEqual(result.map(\.text), ["Hello"])
+        XCTAssertNil(result[0].tokenTimestamps)
+        MockTranscriptionURLProtocol.azureResponse = { _ in
+            Data(#"{"text":"Hello there","segments":[{"text":"Hello","speaker":"A","start":0.1,"end":0.2},{"text":"there","start":0.2,"end":0.5}]}"#.utf8)
+        }
+        let tagged = try await service.transcribeAndDiarizeSamples(samples: Array(repeating: 0.1, count: 8000),
+            model: model, apiKey: "test")
+        XCTAssertEqual(tagged.map(\.speaker), ["A", "?"])
+        XCTAssertEqual(tagged.map(\.endTime), [0.2, 0.5])
+        MockTranscriptionURLProtocol.azureResponse = { _ in
+            Data(#"{"text":"Hi, friend!","segments":[{"text":"Hi, friend!","start":0.1,"end":0.5}],"words":[{"word":"hi","start":0.1,"end":0.2},{"word":"friend","start":0.3,"end":0.5}]}"#.utf8)
+        }
+        let timed = try await service.transcribeOfflineAudio(samples: Array(repeating: 0.1, count: 8000),
+            sampleRate: 16000, meetingId: "test", model: model, apiKey: "test")
+        XCTAssertEqual(timed.first?.tokenTimestamps, [0.1, 0.1, 0.1, 0.1, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3, 0.3])
+    }
+
     // MARK: - 离线宏观分块转写与 429 退避重试测试
+
+    func testTextOnlyUploadSeparatesConfirmedTurnBeforeTranscribingOncePerSide() async throws {
+        let service = CloudTranscriptionService(session: URLSession(configuration: mockSessionConfig(MockTranscriptionURLProtocol.self)))
+        let model = CloudModel(id: "test", name: "Audio", provider: "custom", apiURL: "https://example.test/transcriptions",
+                               modelName: "audio", supportsAudio: true, audioEndpointType: .audioTranscriptions)
+        let turn = SpeakerTurnBoundary(left: .init(speakerId: "A", startTime: 0, endTime: 1),
+                                       right: .init(speakerId: "B", startTime: 1, endTime: 3), pause: 0.9..<1.1)
+        MockTranscriptionURLProtocol.requestCount = 0
+        MockTranscriptionURLProtocol.azureResponse = { _ in
+            MockTranscriptionURLProtocol.requestCount == 1
+                ? Data(#"{"text":"应急通信标准"}"#.utf8) : Data(#"{"text":"其实不管是"}"#.utf8)
+        }
+        defer { MockTranscriptionURLProtocol.azureResponse = nil }
+        let rows = try await service.transcribeOfflineAudio(
+            samples: Array(repeating: 0.1, count: 48000), sampleRate: 16000, meetingId: "import",
+            model: model, apiKey: "test", speakerBoundaries: [turn], pacingDelaySeconds: 0
+        )
+        XCTAssertEqual(MockTranscriptionURLProtocol.requestCount, 2)
+        XCTAssertEqual(rows.map(\.text), ["应急通信标准", "其实不管是"])
+        XCTAssertEqual(rows.map(\.startTime), [0, 1])
+        XCTAssertEqual(rows.map(\.endTime), [1, 3])
+        XCTAssertTrue(rows.allSatisfy { $0.tokenTimestamps == nil })
+    }
 
     func testSingleShotShortAudioOfflineTranscription() async throws {
         let jsonResponse = """
@@ -361,7 +502,7 @@ final class CloudTranscriptionTests: XCTestCase {
     func testMacroWindowLongAudioOfflineTranscription() async throws {
         let jsonResponse = """
         [
-          {"speaker": "演讲者", "text": "这是宏观大窗口转写的文本片段。"}
+          {"speaker": "Speaker_1", "text": "这是宏观大窗口转写的文本片段。"}
         ]
         """
         MockTranscriptionURLProtocol.mockContent = jsonResponse
@@ -382,7 +523,7 @@ final class CloudTranscriptionTests: XCTestCase {
             audioEndpointType: .chatAudio
         )
 
-        // 90 秒长音频（> 60 秒，默认 30 秒窗口划分为 3 个大窗口）
+        // 90 秒持续语音（> 60 秒）：没有可切的静音，按 30 秒上限切成 3 个窗口
         let samples = [Float](repeating: 0.05, count: 90 * 16000)
         var progressUpdates = 0
 
@@ -402,6 +543,7 @@ final class CloudTranscriptionTests: XCTestCase {
         // 90 秒切分为 3 个 30 秒宏观窗口，共 3 次请求
         XCTAssertEqual(MockTranscriptionURLProtocol.requestCount, 3)
         XCTAssertEqual(segments.count, 3)
+        XCTAssertEqual(Set(segments.map(\.speakerLabel)).count, 3)
         XCTAssertEqual(segments[0].startTime, 0.0)
         XCTAssertEqual(segments[0].endTime, 30.0)
         XCTAssertEqual(segments[1].startTime, 30.0)
@@ -525,7 +667,7 @@ final class CloudTranscriptionTests: XCTestCase {
         // 验证清理方法执行无异常且重置状态
         settings.removeAllLocalASRModels()
         XCTAssertFalse(settings.isFp32ModelAvailable)
-        XCTAssertFalse(settings.localModelsDiskUsageString.isEmpty)
+        XCTAssertEqual(settings.legacyModelCacheBytes, 0)
     }
 
     private func mockSessionConfig(_ protocolClass: AnyClass) -> URLSessionConfiguration {
@@ -542,6 +684,7 @@ final class MockTranscriptionURLProtocol: URLProtocol {
     nonisolated(unsafe) static var responseStatusCodes: [Int] = []
     nonisolated(unsafe) static var mockErrors: [URLError] = []
     nonisolated(unsafe) static var requestCount: Int = 0
+    nonisolated(unsafe) static var azureResponse: ((URLRequest) -> Data)?
 
     override class func canInit(with request: URLRequest) -> Bool {
         return true
@@ -553,6 +696,14 @@ final class MockTranscriptionURLProtocol: URLProtocol {
 
     override func startLoading() {
         MockTranscriptionURLProtocol.requestCount += 1
+
+        if let makeResponse = Self.azureResponse, let url = request.url,
+           let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil) {
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+            client?.urlProtocol(self, didLoad: makeResponse(request))
+            client?.urlProtocolDidFinishLoading(self)
+            return
+        }
 
         if !MockTranscriptionURLProtocol.mockErrors.isEmpty {
             let error = MockTranscriptionURLProtocol.mockErrors.removeFirst()

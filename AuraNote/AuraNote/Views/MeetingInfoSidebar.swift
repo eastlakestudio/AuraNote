@@ -9,81 +9,85 @@ struct MeetingInfoSidebar: View {
     @State private var editedLocation = ""
     @State private var editedCreatedAt = Date()
     @State private var editedEndedAt = Date()
-    @Binding var filterSpeaker: String?
+    private enum TextFieldFocus { case title, location }
+    @FocusState private var textFocus: TextFieldFocus?
+    @State private var displayedMeetingID: String?
+    @Binding var filterSpeaker: MeetingSpeakerIdentity?
     @Binding var attendeesString: String
-    @State private var renamePerson = ""
-    @State private var showRenameAttendeePopover = false
-    @State private var renameTarget = ""
+    @State private var assignment: SpeakerStat?
+    @State private var contactError: String?
     @State private var settings = SettingsManager.shared
-    @State private var showContactPicker = false
     @State private var attendeeSearchText = ""
+    @State private var directoryContacts: [Contact] = []
     @State private var showNewContactSheet = false
     @State private var showMultiSelectPopover = false
     @State private var editedHotwordCategories: Set<String> = []
     @State private var showPresetPicker = false   // 热词词库选择弹窗
 
-    /// 已选热词组数量展示（空格分隔每个组的热词数）
-    private var hotwordCountsDisplay: String {
-        let manager = HotwordPresetsManager.shared
-        var counts: [String] = []
-        for cat in manager.categories {
-            if editedHotwordCategories.contains(cat.id) {
-                counts.append("\(cat.words.count)")
-            }
-        }
-        if editedHotwordCategories.contains("__custom__") {
-            let customStr = SettingsManager.shared.hotwords.trimmingCharacters(in: .whitespaces)
-            let words = customStr.components(separatedBy: .whitespaces).filter { !$0.isEmpty }
-            counts.append("\(words.count)")
-        }
-        return counts.joined(separator: " ")
+    private var selectedVocabularySummary: String? {
+        let groups = HotwordPresetsManager.shared.categories.filter { editedHotwordCategories.contains($0.id) }
+        let includesCustom = editedHotwordCategories.contains("__custom__")
+        let count = groups.count + (includesCustom ? 1 : 0)
+        guard count > 0 else { return nil }
+        let customWords = includesCustom ? settings.hotwords.split(whereSeparator: \.isWhitespace).count : 0
+        let words = groups.reduce(customWords) { $0 + $1.words.count }
+        let groupText = String(format: loc(count == 1 ? "vocabulary_group_one" : "vocabulary_group_many"), count)
+        let wordText = String(format: loc(words == 1 ? "vocabulary_term_one" : "vocabulary_term_many"), words)
+        return "\(groupText) · \(wordText)"
     }
 
     var showSpeakerSections: Bool = true
 
-    private var editedAttendeesList: [String] {
-        if attendeesString.isEmpty { return [] }
-        return attendeesString.split(separator: " ").map(String.init)
+    private var storedAttendees: [String] { MeetingAttendees.names(in: attendeesString) }
+
+    private var visibleAttendees: [String] {
+        let names = storedAttendees
+        guard names.contains(where: { $0 == "?" || MeetingSpeakerNames.isGeneratedLabel($0) }) else { return names }
+        var manualAliases = Set(viewModel.transcriptSegments.lazy.filter(\.isManualEdit).map(\.speakerLabel))
+        if viewModel.meetingStatus == .recording {
+            manualAliases.formUnion(viewModel.audioChunks.lazy.filter(\.isManualEdit).compactMap(\.speakerLabel))
+        }
+        return MeetingRosterSelection.visible(names, contactNames: Set(directoryContacts.map(\.name)), manualAliases: manualAliases)
     }
 
-    private var speakerStats: [(speaker: String, count: Int, duration: Double)] {
-        var stats = [String: (count: Int, duration: Double)]()
+    private struct SpeakerStat: Identifiable {
+        let id: MeetingSpeakerIdentity
+        let segmentID: String
+        let displayName: String
+        let isDetected: Bool
+        let firstTime: Double
+        var count = 0
+        var duration = 0.0
+    }
 
-        // 优先从 transcriptSegments 统计（离线回顾模式）
-        let segmentsWithLabels = viewModel.transcriptSegments.filter({ $0.isFinal && !$0.speakerLabel.isEmpty && $0.speakerLabel != "?" })
-        if !segmentsWithLabels.isEmpty {
-            for segment in segmentsWithLabels {
-                let current = stats[segment.speakerLabel] ?? (0, 0.0)
-                let segDur = max(0, segment.endTime - segment.startTime)
-                stats[segment.speakerLabel] = (current.0 + 1, current.1 + segDur)
+    private var speakerStats: [SpeakerStat] {
+        let names = viewModel.speakerDisplayNames
+        var stats: [MeetingSpeakerIdentity: SpeakerStat] = [:]
+        func count(_ row: String, _ name: String?, _ contact: String?, _ manual: Bool, _ start: Double, _ end: Double) {
+            let key = names.identity(label: name, contactID: contact, manual: manual)
+            var stat = stats[key] ?? SpeakerStat(id: key, segmentID: row,
+                displayName: names.name(label: name, contactID: contact, manual: manual),
+                isDetected: names.isDetected(label: name, contactID: contact, manual: manual), firstTime: start)
+            stat.count += 1
+            stat.duration += max(0, end - start)
+            stats[key] = stat
+        }
+        if viewModel.meetingStatus == .recording {
+            for chunk in viewModel.audioChunks {
+                count(chunk.id, chunk.speakerLabel, chunk.contactId, chunk.isManualEdit, chunk.startTime, chunk.endTime)
             }
         } else {
-            // 实时录音模式下 transcriptSegments 为空，从 audioChunks 统计
-            for chunk in viewModel.audioChunks {
-                guard let label = chunk.speakerLabel, label != "?", !label.isEmpty else { continue }
-                let current = stats[label] ?? (0, 0.0)
-                let segDur = max(0, chunk.endTime - chunk.startTime)
-                stats[label] = (current.0 + 1, current.1 + segDur)
+            for segment in viewModel.transcriptSegments where segment.isFinal && !segment.isPlaceholder {
+                count(segment.id, segment.speakerLabel, segment.contactId, segment.isManualEdit, segment.startTime, segment.endTime)
             }
         }
-        // 按每个 speaker 首次发言时间升序排列
-        var firstTimes = [String: Double]()
-        for segment in viewModel.transcriptSegments.filter({ $0.isFinal && !$0.speakerLabel.isEmpty && $0.speakerLabel != "?" }) {
-            let label = segment.speakerLabel
-            firstTimes[label] = min(firstTimes[label] ?? Double.greatestFiniteMagnitude, segment.startTime)
+        return stats.values.sorted {
+            ($0.firstTime, $0.segmentID) < ($1.firstTime, $1.segmentID)
         }
-        // 实时录音：从 audioChunks 补充首次出现时间
-        if firstTimes.isEmpty {
-            for chunk in viewModel.audioChunks {
-                guard let label = chunk.speakerLabel, label != "?", !label.isEmpty else { continue }
-                firstTimes[label] = min(firstTimes[label] ?? Double.greatestFiniteMagnitude, chunk.startTime)
-            }
-        }
-        return stats.map { ($0.key, $0.value.count, $0.value.duration) }
-            .sorted { (firstTimes[$0.0] ?? Double.greatestFiniteMagnitude) < (firstTimes[$1.0] ?? Double.greatestFiniteMagnitude) }
     }
 
     var body: some View {
+        let _ = settings.langSetting // Refresh the sidebar's localized labels when the toolbar language changes.
         VStack(alignment: .leading, spacing: 16) {
             Text(loc("meeting_properties")).font(.headline).padding(.bottom, 4)
             ScrollView {
@@ -103,30 +107,29 @@ struct MeetingInfoSidebar: View {
         }
         .padding(.horizontal, 12).padding(.vertical, 8)
         .background(Color(nsColor: .windowBackgroundColor).opacity(0.5))
-        .onAppear { loadMetadata() }
-        .onChange(of: viewModel.currentMeeting) { _, _ in loadMetadata() }
-        .popover(isPresented: $showRenameAttendeePopover) {
-            VStack(spacing: 8) {
-                Text(loc("rename_attendee")).font(.caption).foregroundStyle(.secondary)
-                TextField(loc("new_name"), text: $renamePerson).textFieldStyle(.roundedBorder)
-                HStack {
-                    Spacer(); Button(loc("cancel")) { showRenameAttendeePopover = false }
-                    Button(loc("confirm")) {
-                        let newName = renamePerson.trimmingCharacters(in: .whitespaces)
-                        if !newName.isEmpty && newName != renameTarget {
-                            viewModel.globalRenameSpeaker(oldName: renameTarget, newName: newName)
-                            var list = editedAttendeesList
-                            if let idx = list.firstIndex(of: renameTarget) { list[idx] = newName }
-                            attendeesString = list.joined(separator: " ")
-                            if filterSpeaker == renameTarget {
-                                filterSpeaker = newName
-                            }
-                        }
-                        showRenameAttendeePopover = false
-                    }.buttonStyle(.borderedProminent)
-                }
-            }.padding().frame(width: 220)
+        .onAppear {
+            directoryContacts = databaseManager.fetchAllContacts()
+            loadMetadata()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .contactDirectoryDidChange)) { notification in
+            guard let source = notification.object as? DatabaseManager, source === databaseManager else { return }
+            directoryContacts = databaseManager.fetchAllContacts()
+        }
+        .onChange(of: showMultiSelectPopover) { _, open in
+            if !open { directoryContacts = databaseManager.fetchAllContacts() }
+        }
+        .onChange(of: viewModel.currentMeeting) { previous, _ in loadMetadata(previous: previous) }
+        .onChange(of: textFocus) { previous, _ in
+            if previous != nil { saveTextEdits() }
+        }
+        .onDisappear { saveTextEdits() }
+        .sheet(item: $assignment) { entry in
+            MeetingSpeakerAssignmentSheet(viewModel: viewModel, segmentID: entry.segmentID, initiallyAllMatching: true,
+                                         initiallyNamingDetectedSpeaker: entry.isDetected)
+        }
+        .alert(loc("error"), isPresented: Binding(get: { contactError != nil }, set: { if !$0 { contactError = nil } })) {
+            Button(loc("confirm")) { contactError = nil }
+        } message: { Text(contactError ?? "") }
     }
 
     // MARK: - Fields
@@ -134,52 +137,56 @@ struct MeetingInfoSidebar: View {
     private var titleField: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(loc("topic")).font(.caption).foregroundStyle(.secondary)
-            TextField(loc("enter_topic"), text: $editedTitle).textFieldStyle(.roundedBorder).onSubmit { saveMetadata() }
+            TextField(loc("enter_topic"), text: $editedTitle)
+                .textFieldStyle(.roundedBorder)
+                .focused($textFocus, equals: .title)
+                .onSubmit { saveTextEdits() }
         }
     }
 
     private var startTimeField: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(loc("start_time")).font(.caption).foregroundStyle(.secondary)
-            DatePicker("", selection: $editedCreatedAt, displayedComponents: [.date, .hourAndMinute])
+            DatePicker("", selection: Binding(get: { editedCreatedAt }, set: { editedCreatedAt = $0; saveMetadata() }), displayedComponents: [.date, .hourAndMinute])
                 .labelsHidden()
-                .onChange(of: editedCreatedAt) { _, _ in saveMetadata() }
         }
     }
 
     private var endTimeField: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(loc("end_time")).font(.caption).foregroundStyle(.secondary)
-            DatePicker("", selection: $editedEndedAt, displayedComponents: [.date, .hourAndMinute])
+            DatePicker("", selection: Binding(get: { editedEndedAt }, set: { editedEndedAt = $0; saveMetadata() }), displayedComponents: [.date, .hourAndMinute])
                 .labelsHidden()
-                .onChange(of: editedEndedAt) { _, _ in saveMetadata() }
         }
     }
 
     private var locationField: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(loc("location_label")).font(.caption).foregroundStyle(.secondary)
-            TextField(loc("meeting_place"), text: $editedLocation).textFieldStyle(.roundedBorder).onSubmit { saveMetadata() }
+            TextField(loc("meeting_place"), text: $editedLocation)
+                .textFieldStyle(.roundedBorder)
+                .focused($textFocus, equals: .location)
+                .onSubmit { saveTextEdits() }
         }
     }
     
     private var pickupSensitivityField: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        let title = loc("pickup_sensitivity")
+        let percentage = Int((0.5 - settings.vadThreshold) / 0.45 * 100)
+        let level = switch percentage {
+        case ..<25: loc("pickup_level_low")
+        case 25..<50: loc("pickup_level_medium_low")
+        case 50..<75: loc("pickup_level_medium_high")
+        default: loc("pickup_level_high")
+        }
+        let valueLabel = "\(percentage)%  \(level)"
+        return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("拾音灵敏度").font(.caption).foregroundStyle(.secondary)
+                Text(title).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                // Map 0.05...0.5 to 100...0
-                let percentage = Int((0.5 - settings.vadThreshold) / 0.45 * 100)
-                let label: String = {
-                    switch percentage {
-                    case 0..<25:  return "稳定"
-                    case 25..<50: return "偏稳定"
-                    case 50..<75: return "偏灵敏"
-                    default:      return "灵敏"
-                    }
-                }()
-                Text("\(percentage)%  \(label)")
+                Text(valueLabel)
                     .font(.caption)
+                    .monospacedDigit()
                     .foregroundStyle(.secondary)
             }
             Slider(
@@ -190,14 +197,15 @@ struct MeetingInfoSidebar: View {
                 in: 0...1
             )
             .controlSize(.small)
-            .help("调节会议录音时的拾音灵敏度：向右更灵敏（能拾取小声说话），向左更稳定（过滤环境底噪）。")
-            // 两端说明标签
+            .accessibilityLabel(title)
+            .accessibilityValue(valueLabel)
+            .help(loc("pickup_sensitivity_help"))
             HStack {
-                Label("过滤底噪", systemImage: "speaker.slash")
+                Label(loc("pickup_reduce_noise"), systemImage: "speaker.slash")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary.opacity(0.7))
                 Spacer()
-                Label("拾取小声", systemImage: "ear")
+                Label(loc("pickup_quiet_speech"), systemImage: "ear")
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary.opacity(0.7))
             }
@@ -206,7 +214,7 @@ struct MeetingInfoSidebar: View {
 
     private var hotwordsField: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("热词设定").font(.caption).foregroundStyle(.secondary)
+            Text(loc("hotwords_settings")).font(.caption).foregroundStyle(.secondary)
 
             // 行业词库选择——摘要行 + 弹窗
             Button {
@@ -216,14 +224,14 @@ struct MeetingInfoSidebar: View {
                     Image(systemName: "text.book.closed")
                         .font(.caption)
                         .foregroundStyle(.purple)
-                    if editedHotwordCategories.isEmpty {
-                        Text("预设行业词库：未选择")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("预设行业词库：\(hotwordCountsDisplay)")
+                    if let summary = selectedVocabularySummary {
+                        Text(summary)
                             .font(.caption)
                             .foregroundStyle(.purple)
+                    } else {
+                        Text(loc("meeting_vocabulary_none"))
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Image(systemName: "chevron.right")
@@ -259,7 +267,7 @@ struct MeetingInfoSidebar: View {
     private var attendeeField: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(loc("attendees")).font(.caption).foregroundStyle(.secondary)
-            let list = editedAttendeesList
+            let list = visibleAttendees
             if !list.isEmpty {
                 FlowLayout(spacing: 6) {
                     ForEach(list, id: \.self) { person in
@@ -283,8 +291,10 @@ struct MeetingInfoSidebar: View {
                         let trimmed = attendeeSearchText.trimmingCharacters(in: .whitespaces)
                         if !trimmed.isEmpty {
                             let matches = filteredContacts
-                            if let first = matches.first {
-                                addAttendeeByName(first.name)
+                            if let exact = matches.first(where: { $0.name.localizedCaseInsensitiveCompare(trimmed) == .orderedSame }) {
+                                addAttendeeByName(exact.name)
+                            } else if matches.count == 1, let only = matches.first {
+                                addAttendeeByName(only.name)
                             }
                         }
                     }
@@ -297,16 +307,13 @@ struct MeetingInfoSidebar: View {
                 }.buttonStyle(.plain).help(loc("select_from_db"))
                 .popover(isPresented: $showMultiSelectPopover) {
                     MultiSelectContactPicker(
-                        selectedNames: Set(editedAttendeesList),
-                        onConfirm: { names in
-                            let current = editedAttendeesList
-                            var all = current
-                            for name in names where !current.contains(name) {
-                                all.append(name)
-                            }
-                            saveMetadata(updatedAttendees: all.joined(separator: " "))
+                        selectedNames: visibleAttendees,
+                        onConfirm: { initial, names in
+                            let updated = MeetingRosterSelection.applying(initial: initial, selection: names, to: storedAttendees)
+                            saveMetadata(updatedAttendees: MeetingAttendees.store(updated))
                             showMultiSelectPopover = false
-                        }
+                        },
+                        onCancel: { showMultiSelectPopover = false }
                     )
                 }
             }
@@ -340,9 +347,15 @@ struct MeetingInfoSidebar: View {
         }
         .sheet(isPresented: $showNewContactSheet) {
             NewContactSheet { contact in
-                try? databaseManager.saveContact(contact)
-                addAttendeeByName(contact.name)
-                showNewContactSheet = false
+                do {
+                    try databaseManager.saveContact(contact)
+                    directoryContacts = databaseManager.fetchAllContacts()
+                    addAttendeeByName(contact.name)
+                    showNewContactSheet = false
+                } catch {
+                    showNewContactSheet = false
+                    contactError = error.localizedDescription
+                }
             } onCancel: { showNewContactSheet = false }
         }
     }
@@ -350,8 +363,7 @@ struct MeetingInfoSidebar: View {
     private var filteredContacts: [Contact] {
         let text = attendeeSearchText.trimmingCharacters(in: .whitespaces).lowercased()
         if text.isEmpty { return [] }
-        let all = databaseManager.fetchAllContacts()
-        return all.filter {
+        return directoryContacts.filter {
             $0.name.lowercased().contains(text)
             || ($0.company?.lowercased().contains(text) ?? false)
             || ($0.role?.lowercased().contains(text) ?? false)
@@ -360,9 +372,11 @@ struct MeetingInfoSidebar: View {
 
     private func addAttendeeByName(_ name: String) {
         guard !name.isEmpty, name != "?" else { return }
-        var list = editedAttendeesList
-        if !list.contains(name) { list.append(name) }
-        saveMetadata(updatedAttendees: list.joined(separator: " "))
+        var list = storedAttendees
+        guard !list.contains(name) else { return }
+        list.append(name)
+        attendeeSearchText = ""
+        saveMetadata(updatedAttendees: MeetingAttendees.store(list))
     }
 
     // MARK: - 发言统计
@@ -375,54 +389,42 @@ struct MeetingInfoSidebar: View {
             if stats.isEmpty {
                 Text(loc("no_data")).font(.subheadline).foregroundStyle(.tertiary)
             } else {
-                ForEach(stats, id: \.speaker) { item in
-                    HStack {
+                ForEach(stats) { item in
+                    let label = item.displayName == "?" ? loc("unassigned_speaker") : item.displayName
+                    HStack(spacing: 6) {
                         Button {
-                            filterSpeaker = (filterSpeaker == item.speaker) ? nil : item.speaker
+                            filterSpeaker = filterSpeaker == item.id ? nil : item.id
                         } label: {
-                            HStack {
-                                Text(item.speaker)
-                                    .font(.subheadline).lineLimit(1)
-                                    .fontWeight(filterSpeaker == item.speaker ? .bold : .regular)
-                                    .foregroundStyle(filterSpeaker == item.speaker ? .purple : .primary)
-                                Spacer()
-                                Text("\(String(format: loc("sentences_count_fmt"), item.count)) | \(formatDuration(item.duration))")
-                                    .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(label).lineLimit(1).truncationMode(.middle)
+                                Text("\(String(format: loc("sentences_count_fmt"), item.count)) · \(formatDuration(item.duration))")
+                                    .foregroundStyle(.secondary)
+                                    .font(.caption.monospacedDigit())
+                                    .lineLimit(1)
                             }
-                            .padding(.horizontal, 6).padding(.vertical, 4)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .padding(4)
                             .contentShape(Rectangle())
-                            .background(
-                                RoundedRectangle(cornerRadius: 6)
-                                    .fill(filterSpeaker == item.speaker ? Color.purple.opacity(0.15) : Color.clear)
-                            )
-                        }.buttonStyle(.plain)
-
-                        Menu {
-                            if !editedAttendeesList.isEmpty {
-                                Section(loc("reassign")) {
-                                    ForEach(editedAttendeesList.filter { $0 != item.speaker }, id: \.self) { person in
-                                        Button(person) {
-                                            viewModel.globalRenameSpeaker(oldName: item.speaker, newName: person)
-                                            if filterSpeaker == item.speaker {
-                                                filterSpeaker = person
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                            Button(loc("rename")) {
-                                renameTarget = item.speaker; renamePerson = item.speaker
-                                showRenameAttendeePopover = true
-                            }
-                            if editedAttendeesList.contains(item.speaker) {
-                                Button(loc("remove_from_attendees"), role: .destructive) {
-                                    removeAttendee(item.speaker)
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "ellipsis.circle").font(.caption).foregroundStyle(.tertiary)
                         }
-                        .menuStyle(.borderlessButton).buttonStyle(.plain).frame(width: 16)
+                        .buttonStyle(.plain)
+                        .foregroundStyle(filterSpeaker == item.id ? Color.accentColor : .primary)
+                        .help(loc("filter_speaker_action"))
+                        if item.id.label != "?" || item.count == 1 {
+                            let canSave = item.isDetected
+                            Button {
+                                assignment = item
+                            } label: {
+                                if canSave {
+                                    Text(speakerText("命名并保存…", "Name and save…")).font(.callout)
+                                } else {
+                                    Image(systemName: "person.crop.circle.badge.checkmark")
+                                }
+                            }
+                            .buttonStyle(.borderless)
+                            .fixedSize()
+                            .help(canSave ? speakerText("为新发言人命名并存入通讯录", "Name this speaker and add them to contacts") : loc("assign_speaker_action"))
+                            .accessibilityLabel((canSave ? speakerText("命名并保存", "Name and save") : loc("assign_speaker_action")) + " · " + label)
+                        }
                     }
                 }
             }
@@ -431,10 +433,16 @@ struct MeetingInfoSidebar: View {
 
     // MARK: - 辅助
 
-    private func loadMetadata() {
+    private func loadMetadata(previous: Meeting? = nil) {
         if let meeting = viewModel.currentMeeting {
-            editedTitle = meeting.title
-            editedLocation = meeting.location ?? ""
+            let changedMeeting = displayedMeetingID != meeting.id
+            if changedMeeting || previous?.title == editedTitle {
+                editedTitle = meeting.title
+            }
+            if changedMeeting || (previous?.location ?? "") == editedLocation {
+                editedLocation = meeting.location ?? ""
+            }
+            displayedMeetingID = meeting.id
             editedCreatedAt = meeting.createdAt
             editedEndedAt = meeting.createdAt.addingTimeInterval(TimeInterval(meeting.duration))
             if let cats = meeting.hotwordCategories, !cats.isEmpty {
@@ -445,33 +453,36 @@ struct MeetingInfoSidebar: View {
         }
     }
 
+    private func saveTextEdits() {
+        guard let meeting = viewModel.currentMeeting, meeting.id == displayedMeetingID else { return }
+        let title = editedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        let locationText = editedLocation.trimmingCharacters(in: .whitespacesAndNewlines)
+        let location = locationText.isEmpty ? nil : locationText
+        let savedTitle = title.isEmpty ? meeting.title : title
+        guard savedTitle != meeting.title || location != meeting.location else { return }
+        viewModel.updateMeetingMetadata(title: savedTitle, location: location, createdAt: meeting.createdAt,
+                                        attendees: meeting.attendees ?? "", hotwordCategories: meeting.hotwordCategories)
+    }
+
     private func saveMetadata(updatedAttendees: String? = nil) {
         let title = editedTitle.trimmingCharacters(in: .whitespaces)
         guard !title.isEmpty else { return }
         let locationText = editedLocation.trimmingCharacters(in: .whitespaces)
         let location = locationText.isEmpty ? nil : locationText
         let attendeesStr = updatedAttendees ?? attendeesString
-        // 新增参会人时同步创建全局联系人
-        if let updated = updatedAttendees {
-            let before = Set(attendeesString.split(separator: " ").map(String.init))
-            let after = Set(updated.split(separator: " ").map(String.init))
-            for name in after.subtracting(before) where !name.isEmpty && name != "?" && databaseManager.fetchContact(byName: name) == nil {
-                try? databaseManager.saveContact(Contact.create(name: name))
-            }
-        }
         let duration = max(0, Int(editedEndedAt.timeIntervalSince(editedCreatedAt)))
-        if updatedAttendees != nil { attendeesString = attendeesStr }
         let catStr = editedHotwordCategories.isEmpty ? nil : Array(editedHotwordCategories).sorted().joined(separator: ",")
         viewModel.updateMeetingMetadata(
             title: title, location: location, createdAt: editedCreatedAt,
             attendees: attendeesStr, hotwordCategories: catStr, duration: duration
         )
+        attendeesString = viewModel.currentMeeting?.attendees ?? ""
     }
 
     private func removeAttendee(_ name: String) {
-        var list = editedAttendeesList
+        var list = storedAttendees
         list.removeAll { $0 == name }
-        saveMetadata(updatedAttendees: list.joined(separator: " "))
+        saveMetadata(updatedAttendees: MeetingAttendees.store(list))
     }
 
     /// 将秒数格式化为 H:MM:SS 或 MM:SS
@@ -536,14 +547,19 @@ struct NewContactSheet: View {
 struct MultiSelectContactPicker: View {
     @Environment(DatabaseManager.self) private var db
     @State private var contacts: [Contact] = []
-    @State private var selectedNames: Set<String>
+    @State private var selectedNames: [String]
+    @State private var initialNames: Set<String>
     @State private var searchText = ""
     @State private var showNewContactInPicker = false
-    let onConfirm: (Set<String>) -> Void
+    let onConfirm: (Set<String>, [String]) -> Void
+    let onCancel: () -> Void
+    @State private var contactError: String?
 
-    init(selectedNames: Set<String>, onConfirm: @escaping (Set<String>) -> Void) {
+    init(selectedNames: [String], onConfirm: @escaping (Set<String>, [String]) -> Void, onCancel: @escaping () -> Void) {
         self._selectedNames = State(initialValue: selectedNames)
+        self._initialNames = State(initialValue: Set(selectedNames))
         self.onConfirm = onConfirm
+        self.onCancel = onCancel
     }
 
     private var filteredContacts: [Contact] {
@@ -575,9 +591,9 @@ struct MultiSelectContactPicker: View {
                 List(filteredContacts, id: \.id) { contact in
                     Button {
                         if selectedNames.contains(contact.name) {
-                            selectedNames.remove(contact.name)
+                            selectedNames.removeAll { $0 == contact.name }
                         } else {
-                            selectedNames.insert(contact.name)
+                            selectedNames.append(contact.name)
                         }
                     } label: {
                         HStack {
@@ -608,8 +624,8 @@ struct MultiSelectContactPicker: View {
                 }.buttonStyle(.borderless)
                 Text(String(format: loc("selected_count"), selectedNames.count)).font(.caption).foregroundStyle(.secondary)
                 Spacer()
-                Button(loc("cancel")) { onConfirm([]) }.buttonStyle(.borderless)
-                Button(loc("confirm_btn")) { onConfirm(selectedNames) }
+                Button(loc("cancel"), action: onCancel).buttonStyle(.borderless)
+                Button(loc("confirm_btn")) { onConfirm(initialNames, selectedNames) }
                     .buttonStyle(.borderedProminent).tint(.purple).controlSize(.small)
             }.padding()
         }
@@ -618,13 +634,20 @@ struct MultiSelectContactPicker: View {
         .sheet(isPresented: $showNewContactInPicker) {
             NewContactSheet(
                 onSave: { contact in
-                    try? db.saveContact(contact)
-                    selectedNames.insert(contact.name)
-                    contacts = db.fetchAllContacts()
+                    do {
+                        try db.saveContact(contact)
+                        if !selectedNames.contains(contact.name) { selectedNames.append(contact.name) }
+                        contacts = db.fetchAllContacts()
+                    } catch {
+                        contactError = error.localizedDescription
+                    }
                     showNewContactInPicker = false
                 },
                 onCancel: { showNewContactInPicker = false }
             )
         }
+        .alert(loc("error"), isPresented: Binding(get: { contactError != nil }, set: { if !$0 { contactError = nil } })) {
+            Button(loc("confirm")) { contactError = nil }
+        } message: { Text(contactError ?? "") }
     }
 }

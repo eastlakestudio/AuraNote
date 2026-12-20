@@ -2,6 +2,7 @@
 # Xcode
 build/
 DerivedData/
+/build_derived/
 *.pbxuser
 !default.pbxuser
 *.mode1v3
@@ -16,7 +17,10 @@ xcuserdata/
 *.hmap
 *.ipa
 *.xcuserstate
-project.xcworkspace/
+**/project.xcworkspace/**
+!AuraNote/AuraNote.xcodeproj/project.xcworkspace/xcshareddata/
+!AuraNote/AuraNote.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/
+!AuraNote/AuraNote.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
 # Rust / Tauri
 src-tauri/target/
@@ -33,3 +37,4 @@ AuraNote/build.log
 */.DS_Store
 .build/
 AuraNote/auranote-cloud-debug
+/AppStore/促销码

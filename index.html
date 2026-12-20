@@ -1,346 +1,2048 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-<link rel="icon" type="image/png" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAABGdBTUEAALGPC/xhBQAAACBjSFJNAAB6JgAAgIQAAPoAAACA6AAAdTAAAOpgAAA6mAAAF3CculE8AAAAcmVYSWZNTQAqAAAACAABh2kABAAAAAEAAAAaAAAAAAAEkoYABwAAACIAAABQoAEAAwAAAAEAAQAAoAIABAAAAAEAAABAoAMABAAAAAEAAABAAAAAAEFTQ0lJAAAAUlVHUTRDRzZXR0w3TEVYUUZDSkRIQU1SRE3+AMoUAAAC4WlUWHRYTUw6Y29tLmFkb2JlLnhtcAAAAAAAPHg6eG1wbWV0YSB4bWxuczp4PSJhZG9iZTpuczptZXRhLyIgeDp4bXB0az0iWE1QIENvcmUgNi4wLjAiPgogICA8cmRmOlJERiB4bWxuczpyZGY9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkvMDIvMjItcmRmLXN5bnRheC1ucyMiPgogICAgICA8cmRmOkRlc2NyaXB0aW9uIHJkZjphYm91dD0iIgogICAgICAgICAgICB4bWxuczpleGlmPSJodHRwOi8vbnMuYWRvYmUuY29tL2V4aWYvMS4wLyIKICAgICAgICAgICAgeG1sbnM6ZGM9Imh0dHA6Ly9wdXJsLm9yZy9kYy9lbGVtZW50cy8xLjEvIj4KICAgICAgICAgPGV4aWY6VXNlckNvbW1lbnQ+UlVHUTRDRzZXR0w3TEVYUUZDSkRIQU1SRE08L2V4aWY6VXNlckNvbW1lbnQ+CiAgICAgICAgIDxleGlmOlBpeGVsWURpbWVuc2lvbj41MTI8L2V4aWY6UGl4ZWxZRGltZW5zaW9uPgogICAgICAgICA8ZXhpZjpQaXhlbFhEaW1lbnNpb24+NTEyPC9leGlmOlBpeGVsWERpbWVuc2lvbj4KICAgICAgICAgPGV4aWY6Q29sb3JTcGFjZT4xPC9leGlmOkNvbG9yU3BhY2U+CiAgICAgICAgIDxkYzpjcmVhdG9yPgogICAgICAgICAgICA8cmRmOlNlcT4KICAgICAgICAgICAgICAgPHJkZjpsaT5SVUdRNENHNldHTDdMRVhRRkNKREhBTVJETTwvcmRmOmxpPgogICAgICAgICAgICA8L3JkZjpTZXE+CiAgICAgICAgIDwvZGM6Y3JlYXRvcj4KICAgICAgPC9yZGY6RGVzY3JpcHRpb24+CiAgIDwvcmRmOlJERj4KPC94OnhtcG1ldGE+CuDFsD8AABP9SURBVHgB7ZppjF7XWcef++7L7OOZ2OPY2e3EaZo2IbRUcVWipAVVICiVKBWVIkVqJfhSqkpIqB8i+ABqqoJACKkiakUaAVWjAq26BAI0dkkaspQmdrzG23jGmf3d1/tefv/nvuM4KOpcp/nGnJkzZ7nnnvPsy7ljtl22KbBNgW0KbFNgmwLbFNimwP9TCgTvEN7lfD6/a+e79o/t3L8/KM/ujsozE5YtlSzLj4ra3lseFj/3Ryzwkf704vler2e9XtN6GxVbv3gmuHD8lejS8ReqnY4tsqrxlltexeTPRYAP/P5nPljeuevB4uTEwdzo6FyULxYsV7AokzNLp81SGUvxEwQZatxawLxRr2gD4zlzWsMDflhL9X7ENtQgDC3o9806TUt16u32+tpCc/XSocal81978q8ffvoqcH7T0rdFgAcefniuPzHxpfTo6G9vWDq1XKlbrdWzdn9g/NoARCKQj1JCNAO+cDMV12DY+jhgTs9TEMzbLEQQgZjTmL7GThyRkn4OwhYzGRvPZ2yumLKJ1uogXH/9H+3i/3z+Xx5+aOFN2CUYXDUB7vrCn9zWGCs/UW33blte2XCELQsimc0qhIWUWiGtviRCrRDWHFXPvM/8JiFonQAiAgSQZESSikgSkbYoQjqoEeMoBDuIXUgFNjdWsvH28qv5lRO/9ewfPvBqArwvLxG5E5e7/+izu+ajzPcWljZura7VbCCkslS1aQBNxdVFWYB7FTL0XeylBjpSY/Xj8ab4x8hvzmuN1AFl8HXMq+9/aUFc8+EgsPV61zasNNNP5e+/Zf/tTyw++506LycqOiVpCVYb0Zer1db+fqMDx0HaUM4QNqCfXvu0vdAi6armNN6sw3GksfTZ39O7V9QBfWo0iLwaLex+Y+x9TQ2f0yIPlkoH1un0bC2zY391Yv+XASyxZCeWgAOf+PjBcOaaR1aXqkGURaR1BvB5pUFWh1UDFY2h7+b8m8YxHyUFQiEWcVpJhtarvdyX2DOG0/F5ajVHC73i9ZzGmn43tB2l7IHdI4V/f/3of53n6ZZFbExU0mOjDw3S+dQABsaWjjYNBTDRgYBLwXnEUpLuZQDQrhKaoy8kEFnvB/CtC/Qy7171WH3e9Mo7/DJLRfd9oD4P1Xj1BfRp2TsNLC4547Opws4bHmLVIeqWJSkBytnxsYN1rL2oLpd0WTwFE8g74IiiF4eVBxoLISGvKgKx9Kbpon3qvTdZztVI87L0tG78ZAO0D2OvcV/6zwP2GVY/SNbD7IWlvn3jBAzg3EY/st3TOw8yXaZuGSckIoCCnOxIeVdnpRrrbDDkHgcGcC4K6AgSjamCOxLyElWQjgbYBCQiYC4isPn8+95jn37/AWthK1jlJW4dzTfGSJbm/ZmkZrM/fEvzUqZKp2/Pzy/byfW0tdqh5UcndwnmTqdzyjf7GX8SEWB0z54xy+byvTahmrhPicQtIe1i7ROAAkgpjJimxakQoFkuxEWASDrb7ViZU6sQokvQkJGaDIsznr6IGBtCociW/iBWBI21fzyS3HAeL5QHGOawaF3sQFAcyU/v2T+2cOqnWv4zSyICTNy0V1hYiKV1qx1jSB/gFfFhrd27gWhuomDla0asstC0qAn2cDFy7gOY+p2uDUREkKrWqra0tGzlYsmR6nW7VigUMBNpKxeKNj4+hlOI2F4UkduLCSKMYnkQIBQIG3UFW97kgFJEozv23mZJCPAG+eOt3vJvaWbGyT7wQ6D4ZdfGycN+IPeFgt9w26z93ifvt8yYuB4/D3pARY36AAnnI0RBPyHPL8xftPMXztv8/Lydp7+4sAgBAkdaBldS4xUiiBDyjNo2knSpdZsA2ApBgWUgeAioxmd2vSUu/3cykQSUxsc5mAO1uQ4U2SSnnCkboOrWPT2w8elRG5koUwu2dhGbwRp/BzsQAL1iBBGgj25kS3l73y/+AoSgj2stkEMMiAvCsO9S0O60HN60okmO0Lx4n0ZtFAukmM8pAtVDUSXU/uqmLDsO0xKURARQVtcW6UXlIQEC6S4i6UIp0ZRhRBtyxbzVQLZcyNgaSAaiGa+KEALauQQBBhCw3Wzaa6fPWgfRnxgds2Iub23SvDbjch5V4LVGu2PX7dljCwuvWw/7MT5aBkHeJeAaK4/avptutlCMcQLIHuiowMql8QToe9ax9bossb4SHRd3sZ+uMHfjho8fZLHFGeaBuFzI2VqraXmSlQCVUKjjHKKRSA9cAkIkoG/5csH23b7fsvLj6L2vRALUH3Ce3KSMoQ4bvWUceqcwmhAdgg/cQ6B0Q6PsuuHiz3LgE8xJSiIJUJYe4F8DRMyNj7tBtpdfz6Tt5oN3WSqftpNHj5AWZKzWqFupSCqcQeyzIBDi5zHS1kOHIYBEHq9ta5V1qyxvWB7xb7W71sU+ZFg+M73DarUa5iK0ybFxq9capBwYYZDtMFfCQB7Ydys7wHGkKpYsMYix3DLEGd4sbEmDhASAh+I63AiEvKQAQMWREI7fde89UDywk6+dJKZJWbPRsHwOgAtd+9Vfu9FWl1v2wr+uWdAtSJGtz0836tro2IgjkyYzTCG7/W7fCiRWygAnJictS0YoqZmZRirwNpLyeq1pRTyFkJYRVULksCmn0GIYNein/QJmS+xZcBUE0AFU/F0Al0PENA3nsiOj1gWBAZTPjZYwTCmr1+uWy5PMjof2S3fM2cLqhr14mFS9JZfZJV/qESIMrNKs2drSOlKVsjwp8uzktL184qRNT09ZIVuwdr1pOexCBqI06jUQDmwHhLm4uGyra0W7fu/1MY4wPHLkBR8EwEPgbxKVRASQNsmYeVICV1JjU7bvgV+2xVNnkOoWHo5Dg74VR0dAJoAALcQaQzSetqVo3fol/PtYZJ01wBr0rI7x6wBiKp+yqR0TFvYG5PU5/HfG9l63F+TlDbDyEHt6nOeItjxBBjXIZfI2O4MkIQEyhh4byLjKVsgGIJpSgWQWIKkEAHeKoCcFl8Js3qZu2Wcf+I2P2NFnXrRXnvtv11WMhJVKsWi2Gi0bGQXYvFkNqy57XhwhCEyxUTq0V86esweC29H5rrXgcoa9W4MW+o3NgBh6X4ZQbnFh8ZKrye653SAGcqCo8FfmPpJECnlNCnk3gngYVCCpBKDMSQrcCUAuV7IwV7Y9d95hL7940rK4pPLUFNEtBqzZsdJIyYHptNpwK8AOpKzXCYn5uzxDNgo9S4/37amXf2LHFi5addC0SqNmzbBtXVRDNrWJq+sSMIUQo0PgJRcnXZer7KlP7WMI+25MY4KI+SyCAAq2IIT6CUsiFchN7LCZ6+6wW6+/0wz3NnPDtfbc9w/buz/0XhudnrQQCx6m2lYeKxOhASwECNIjVihl8PVdw0va+CTucWfD7rl7j6WKPTtcfd4+vu9D6Puk5aKslQbcIHMTPLVjCk+QxTghcQQ0+lGJUIm4gyrKyKuI+5IGjZ0AxB3YAMGQVAQSSUBX+2P4Alli9PHH3/yuVV47xXXAwEamJ7D6TYjQsjEI0JOraiMBKGGxoPwhsgpiXtiRsvs+epPduK+EEQVQBUN4AzlEcbiPEZP92HRrngMwN/CqAGdIAJD13iY9nAgMlHW5BCAFm8QC7q1KIgnobazYyvM/siPPH8HWyCXhekplXFLdpueusUunjrp477p+zhqrS4h9x7IY/HyBAIrb4nqzbXO7yzZbLtnjX/+xFZfz9uBnP2r9NexCpWMZ1skG9ELsRa4ItTFOBEfTE9Nu2zz2EJtB1i9FZejAWQTDC8YUgTHoBpM8gxBJSyIJAEw40cRAVS3Vr3FA3QbtmtVWVuzavTutWW1YrVKziQmyN/S2iwTonrSICnSaPeMazd5zw17b4CK1frprHz5wt+2bm7NiN2fzx8/a8VeO2dkTZ+zY0RN28tgJd3+NesMJLSvvigBB1Je0KxLUPYMPRAzJhPKEyzVUzpWoJJMAxDkkdB0QvEjyUohsgOFaPn3Kwtb7beXcBZuaK9oURvEEyPex7gp1SyUkoNa2C6fWbHWxbsdeXDFbMrsVi14c5OB8yu66EzsywnVDlMFXwA+QU8u1AtLTgdPEE8QWujHuYxjz3ELrfoVlHnNEdFwLFBLj//WiEqqkJREBtBnwyf+4uEUEMcRttnb8iD3xxb+0XmXFqvlZm8llrbq2DlHaABeR22dsQyHuvNlX/uywhTX0opO1ci5neQydsruN19ds4SxfuYB5dmqahIcPLLwzSXJUQaomJ6esWqmi3tz0EN8LuWKhbA28x+65XcQEs9gQBT+wXCEw+u/u8Z2UADepaW6CXWGkfNJKovlm1drn63znIP6fj+w7333KFhFpbifw4wQp+Szq0baBrhLrWabZoNU1eG+ZAZceuNXrrr8R3eVmCGUOAd6/AxH06OPHztk5y4F0iwhRapBVnkGOUNIFSrTLVWLzwqRF1oilBjbgw3DiNOHW1iWRBPhWIAR0FKjsDWMsr6g9UKK0WrVnH/++ZYjuMrvJEHk2RtLSbWKVO1jxHu91qaxV3J8FyVqjYpW1ihPA90UKJOay4pMg3SCkVp6gz2Hy+0qYJsZGbZrYQ0X3AgWk7umXFu3iJe4/U0RbSMg7LgH6QjtQeqlLTT9680880gUH2Y2lJYIQKuRiUlwdLYxYi2s06XEE4v4yCitu6jqtlC/zPadgLXQ9i9UsEmWuI/ZppKFULHoOkEb386iMokC5xDTRqBKgFsHX/KUN+4/nXrO/+acj3CGMWpBTtsp5ECEZ/5OGwtrOU1+sr+M8lAKnA/0hbm6NFK5y56+r8ywpcotASLZ7SCrekCsj/4cIuhDRFdj0xJT1uNRca697CFxEckawATKO8d5CDKkhF6g22vbnX/+BfftHx+y1Sz1r1iBmnssPpQeyjjImEEqf1JOUZCoAoNEoFxKSAGHi+OvPFcj7acMxcMiC862cWJ8wSpJBQRC8iIiqabg+BpJ+t8vGSnkziLyn2aTGbupjykEYvgFiTz79p4/ZD4/O27W37LL+OB4DKQs7JB26sdYHKygmFegBc5KSjAAVNruG7bj18RsaR0R/JBGqQ6o4hsy3jVvhhnXn0NtVEQD1iZfzDmv1C6NGsOZjc6PM4eaYEyG0k8xNfBPkR/AHJqPrX/nW0/bDY+ds/73X2md+81577N9esdM/bZNlRvbJX7nZ/v7Js+QLfXaRBGz4e1v9SUSA5sKylfbdGF97KcpCB2OMHBf+MAYh55jQwBq/8J+n7cgL5yxax6LrBtcpMHwNBGUHJLKYLCYVGotCwpyGtfHXoWGfcYNk64mnfmJ7373XPvGxd9n9BybsZGevvf76gn3h12+z5RUIjrqRQGJ/utZc1j+QbF0SEWDj/HmSlXu43mI5rPMoDKDEeHHNRXwIv46M+gA837c6vjkYyKUN2a/oRW9AQEeYeeEr/dYaf+oEUGynEYVDcpz76ukFO3l23Ub4p4hnTi3ZxnrVZvoz9gcfucOWT67YI1/lI0huwj3DAAIsLyb7N4FEBGhfuFAdcF2byWWLPeLtSDfCXmLABasjpLwURHSFLqJoTqLuSDKlaa1dBfgSt7668HCa8EBrN3eN92bEiwp/dRf41W8esi43So1FkrHvzdvZPdfa79zSt6XKqj3ydyCfwQVi/LKyIWG3U7t0lDv5rUsiAvCNbTGs1RazxfyNrSb+1hVWGHGAkBKStM5DqYIeKFhSo6GKOqrc9vzFY//Mh5AlK+He/EUnAFKhBVIn9bQhJBExX3r1gj35zBmSCyLFSoSB447h4rL98VPniDFYnyo7SHLHkpZeu7bY6VQT6UAiAgBJo19pHCrMTt9YXQUrwUgTtxqLWwAc//IgHsYTPBcxqPqJsPyLlZb91ePfRld5Jg/hlSjLbQkt9wAsHB4AiFm4W8DVcUakYKqXsm4D9TKsP1LkDPA/Id8WiByry4d4GU5tXZISwDrLy4+mxic+lUpnlKc4bk52Ia8JVUdUlAHIYeMyztBbzbOGjwYY1Lwbx8A/cWmPGOlALWFyJAK4NOj7grwIoIoAEivfW3+YZrlPwH1u0SwXtAftjXOPajZJ8deTLFz8wVOHU/XWNwolghP8rHC5XBxBDJdwGKapbsU1HuLsL6iv54r1lS+rcnMSoLfmuQb5Av1Ityn+nGdEfv6PUjqDQ2N3uWkigUNGBngirtSKfGqzzvo3zjz3t4cvw7ZFJzEB2CfKXrr0uUIvOp4JOEgG78oi5PTjgPLAx3HryzTvD73DgKNhnyPnfb2gZwIpXqP9vMuMcx3uK+ZADhxx+Qpdh0chyRf3boVM+3i/deZzw9V6a8uC0CQvldOn6xM37X8qnS/dB6dmFHN7wCJawH59M4kDmCFdpdsSAddtub54XSzuwz7P3eBtrvM2nrvsPkUUqYZQF+6+xjuePea5ch4pDF4dTS1/7NyhL55hYeJyVQTQrvVjR1Zmdu79VqqQm8vmS7dnuO71LzsAJxAV4IhzQkozivt97H3Na44Wbsd9vaE1V1R/Z3OsJ/EKJUa6LperK5BKl4p8UOXflkrZxj8Ug7O/e/7wl64KeeEjWXvbZea+D3+QjOVBKxQPBqUC/yrLfyZIvyXaAK2cXje7zj3d1qjPd0L/xwqCJRk7H9MG6vsYcFgn4sRGBQLI5MBw/ypH9BiFnXYUNhcsbBwKwtWvLb706NNvF4mfiwBXHFrOj43tKszuHsvunA5yk7MR92G4L/2LNAbt8nca9SnDf4SOc1bmPHf1TEbXj1cUPdNDrjeaFYsaS0GzeiFqr5+udqoe6yZydVdsuN3dpsA2BbYpsE2BbQpsU2CbAtsU2KTA/wLYb2Yd8jTB5QAAAABJRU5ErkJggg==">
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>AuraNote · 听纪 — 端侧离线 AI 会议纪要</title>
-<style>
-:root {
-  --bg: #0d1117;
-  --card: #161b22;
-  --border: #30363d;
-  --text: #c9d1d9;
-  --muted: #8b949e;
-  --accent: #58a6ff;
-  --green: #3fb950;
-  --orange: #d2991d;
-}
-* { margin:0; padding:0; box-sizing:border-box; }
-body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", "Helvetica Neue", sans-serif;
-  background: var(--bg);
-  color: var(--text);
-  line-height: 1.7;
-  max-width: 880px;
-  margin: 0 auto;
-  padding: 48px 24px 64px;
-  font-size: 15px;
-}
-.logo { font-size: 32px; font-weight: 700; margin-bottom: 4px; color: #fff; }
-.logo span { color: var(--accent); }
-.tagline { color: var(--muted); font-size: 16px; margin-bottom: 24px; }
-.badges { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:32px; }
-.badge { padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 500; }
-.badge-macos { background: #1f6feb22; color: #58a6ff; border: 1px solid #1f6feb44; }
-.badge-ios { background: #1f6feb22; color: #58a6ff; border: 1px solid #1f6feb44; }
-.badge-swift { background: #f0513822; color: #f0883e; border: 1px solid #f0513844; }
-.badge-ver { background: #3fb95022; color: #3fb950; border: 1px solid #3fb95044; }
-.badge-privacy { background: #d2991d22; color: #d2991d; border: 1px solid #d2991d44; }
-.badge-appstore { background: #8b5cf622; color: #a78bfa; border: 1px solid #8b5cf644; }
-h1 { font-size: 22px; font-weight: 600; margin: 32px 0 16px; color: #f0f6fc; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
-h2 { font-size: 17px; font-weight: 600; margin: 20px 0 10px; color: #e6edf3; }
-p, li { color: var(--text); }
-a { color: var(--accent); text-decoration: none; }
-a:hover { text-decoration: underline; }
-ul, ol { padding-left: 20px; margin: 8px 0; }
-li { margin: 4px 0; }
-code { background: #1c2128; padding: 2px 6px; border-radius: 4px; font-size: 13px; color: #e6edf3; border: 1px solid var(--border); }
-table { width:100%; border-collapse: collapse; margin: 12px 0; font-size: 14px; }
-th, td { text-align: left; padding: 8px 12px; border-bottom: 1px solid var(--border); }
-th { color: var(--muted); font-weight: 500; }
-pre { background: #161b22; border: 1px solid var(--border); border-radius: 8px; padding: 16px; overflow-x: auto; font-size: 13px; line-height: 1.6; margin: 12px 0; }
-.code { color: #c9d1d9; }
-.code .cmt { color: #8b949e; }
-.code .str { color: #a5d6ff; }
-.card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin: 16px 0; }
-.card-title { font-weight: 600; font-size: 15px; margin-bottom: 8px; color: #f0f6fc; }
-.features { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-.feat { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 16px; }
-.feat h3 { font-size: 14px; margin-bottom: 6px; color: #f0f6fc; }
-.feat p { font-size: 13px; color: var(--muted); line-height: 1.5; }
-.footer { text-align: center; color: var(--muted); font-size: 13px; margin-top: 48px; padding-top: 24px; border-top: 1px solid var(--border); }
-.lang-switch { position: absolute; top: 20px; right: 24px; }
-.lang-btn { background: var(--card); border: 1px solid var(--border); color: var(--text); padding: 4px 12px; border-radius: 6px; cursor: pointer; font-size: 13px; }
-.lang-btn:hover { border-color: var(--accent); color: var(--accent); }
-.lang-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
-.pipeline { font-size: 13px; line-height: 1.8; color: var(--muted); }
-.pipeline .hl { color: var(--accent); font-weight: 500; }
-.pipeline .arrow { color: var(--muted); margin: 0 4px; }
-.pipeline .pipe { color: var(--green); }
-@media (max-width: 640px) {
-  .features { grid-template-columns: 1fr; }
-  body { padding: 24px 16px 48px; }
-}
-</style>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light dark">
+  <title>听纪 AuraNote — Mac 智能会议录音、声纹认领与纪要整理</title>
+  <meta name="description" content="专为 Mac 打造的智能会议录音与声纹纪要工具。自动区分多位发言人并记住熟人声音，支持官方云端高精度转写、本机离线模式与免费自带密钥（BYOK），无包月订阅，离线永久用、云端按需充。">
+  <link rel="canonical" href="https://padap.cn/auranote/">
+  <link rel="icon" type="image/png" href="./icon.png">
+  <link rel="apple-touch-icon" href="./icon.png">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="听纪 AuraNote">
+  <meta property="og:title" content="听纪 AuraNote — 开完会，纪要和发言人已经分好了">
+  <meta property="og:description" content="专为 Mac 打造的智能会议纪要工作台：听声辨人、点句回听、行业热词加持，无包月自动续费，本地永久用、云端按量算。">
+  <meta property="og:url" content="https://padap.cn/auranote/">
+  <meta property="og:image" content="https://padap.cn/auranote/icon.png">
+  <meta name="twitter:card" content="summary">
+  <meta name="twitter:title" content="听纪 AuraNote — Mac 智能会议纪要工作台">
+  <meta name="twitter:description" content="自动区分发言人并记住熟人声音，云端高精 / 本机离线 / 免费 BYOK 自由切换。">
+  <meta name="twitter:image" content="https://padap.cn/auranote/icon.png">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "听纪 AuraNote",
+    "operatingSystem": "macOS 15.5+",
+    "applicationCategory": "BusinessApplication",
+    "url": "https://padap.cn/auranote/",
+    "installUrl": "https://apps.apple.com/cn/app/id6790763833?mt=12",
+    "offers": {
+      "@type": "Offer",
+      "price": "1.99",
+      "priceCurrency": "USD"
+    },
+    "description": "专为 Mac 打造的智能会议录音、多说话人声纹认领与结构化纪要整理应用。"
+  }
+  </script>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg-light: #fbfbfd;
+      --bg-dark: #0b0d10;
+      --surface-light: #f3f4f7;
+      --surface-dark: #15181e;
+      --card-light: #ffffff;
+      --card-dark: #181c23;
+      --ink-light: #14161a;
+      --ink-dark: #f3f4f6;
+      --muted-light: #5a606d;
+      --muted-dark: #9ca3af;
+      --line-light: rgba(20, 22, 26, 0.09);
+      --line-dark: rgba(255, 255, 255, 0.11);
+      --brand-light: #0066cc;
+      --brand-dark: #2997ff;
+      --brand-hover-light: #0055ad;
+      --brand-hover-dark: #47a6ff;
+      --brand-soft-light: rgba(0, 102, 204, 0.09);
+      --brand-soft-dark: rgba(41, 151, 255, 0.15);
+      --green-light: #168344;
+      --green-dark: #34d399;
+      --green-soft-light: rgba(22, 131, 68, 0.10);
+      --green-soft-dark: rgba(52, 211, 153, 0.14);
+      --amber-light: #b45309;
+      --amber-dark: #fbbf24;
+      --amber-soft-light: rgba(180, 83, 9, 0.10);
+      --amber-soft-dark: rgba(251, 191, 36, 0.14);
+      --teal-light: #0f766e;
+      --teal-dark: #2dd4bf;
+      --teal-soft-light: rgba(15, 118, 110, 0.10);
+      --teal-soft-dark: rgba(45, 212, 191, 0.14);
+      --nav-bg-light: rgba(251, 251, 253, 0.86);
+      --nav-bg-dark: rgba(11, 13, 16, 0.86);
+      --shadow-window: 0 26px 68px rgba(15, 23, 42, 0.14), 0 4px 16px rgba(15, 23, 42, 0.06);
+      --shadow-card: 0 8px 26px rgba(15, 23, 42, 0.05);
+
+      --bg: var(--bg-light);
+      --surface: var(--surface-light);
+      --card: var(--card-light);
+      --ink: var(--ink-light);
+      --muted: var(--muted-light);
+      --line: var(--line-light);
+      --brand: var(--brand-light);
+      --brand-hover: var(--brand-hover-light);
+      --brand-soft: var(--brand-soft-light);
+      --green: var(--green-light);
+      --green-soft: var(--green-soft-light);
+      --amber: var(--amber-light);
+      --amber-soft: var(--amber-soft-light);
+      --teal: var(--teal-light);
+      --teal-soft: var(--teal-soft-light);
+      --nav-bg: var(--nav-bg-light);
+
+      --radius-lg: 22px;
+      --radius-md: 16px;
+      --radius-sm: 10px;
+      --wrap: 1120px;
+    }
+
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: var(--bg-dark);
+        --surface: var(--surface-dark);
+        --card: var(--card-dark);
+        --ink: var(--ink-dark);
+        --muted: var(--muted-dark);
+        --line: var(--line-dark);
+        --brand: var(--brand-dark);
+        --brand-hover: var(--brand-hover-dark);
+        --brand-soft: var(--brand-soft-dark);
+        --green: var(--green-dark);
+        --green-soft: var(--green-soft-dark);
+        --amber: var(--amber-dark);
+        --amber-soft: var(--amber-soft-dark);
+        --teal: var(--teal-dark);
+        --teal-soft: var(--teal-soft-dark);
+        --nav-bg: var(--nav-bg-dark);
+        --shadow-window: 0 30px 80px rgba(0, 0, 0, 0.56), 0 2px 12px rgba(0, 0, 0, 0.35);
+        --shadow-card: 0 10px 28px rgba(0, 0, 0, 0.28);
+      }
+    }
+
+    @supports (color: light-dark(white, black)) {
+      :root {
+        --bg: light-dark(var(--bg-light), var(--bg-dark));
+        --surface: light-dark(var(--surface-light), var(--surface-dark));
+        --card: light-dark(var(--card-light), var(--card-dark));
+        --ink: light-dark(var(--ink-light), var(--ink-dark));
+        --muted: light-dark(var(--muted-light), var(--muted-dark));
+        --line: light-dark(var(--line-light), var(--line-dark));
+        --brand: light-dark(var(--brand-light), var(--brand-dark));
+        --brand-hover: light-dark(var(--brand-hover-light), var(--brand-hover-dark));
+        --brand-soft: light-dark(var(--brand-soft-light), var(--brand-soft-dark));
+        --green: light-dark(var(--green-light), var(--green-dark));
+        --green-soft: light-dark(var(--green-soft-light), var(--green-soft-dark));
+        --amber: light-dark(var(--amber-light), var(--amber-dark));
+        --amber-soft: light-dark(var(--amber-soft-light), var(--amber-soft-dark));
+        --teal: light-dark(var(--teal-light), var(--teal-dark));
+        --teal-soft: light-dark(var(--teal-soft-light), var(--teal-soft-dark));
+        --nav-bg: light-dark(var(--nav-bg-light), var(--nav-bg-dark));
+      }
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { scroll-behavior: smooth; scroll-padding-top: 84px; }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.6;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .skip-link {
+      position: fixed;
+      top: 12px;
+      left: 12px;
+      z-index: 999;
+      padding: 10px 16px;
+      border-radius: 999px;
+      background: var(--brand);
+      color: #fff;
+      font-weight: 600;
+      text-decoration: none;
+      transform: translateY(-160%);
+      transition: transform 0.18s ease;
+    }
+    .skip-link:focus { transform: translateY(0); }
+
+    :where(a:any-link, button, summary):focus-visible {
+      outline: 3px solid var(--brand);
+      outline-offset: 3px;
+    }
+
+    .wrap {
+      width: min(var(--wrap), calc(100% - 48px));
+      margin-inline: auto;
+    }
+
+    /* ---- 顶部导航 ---- */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: var(--nav-bg);
+      backdrop-filter: saturate(180%) blur(18px);
+      -webkit-backdrop-filter: saturate(180%) blur(18px);
+      border-bottom: 1px solid var(--line);
+    }
+    .nav-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      min-height: 64px;
+    }
+    .brand-link {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--ink);
+      font-weight: 700;
+      font-size: 1.06rem;
+      letter-spacing: -0.01em;
+    }
+    .brand-link img {
+      width: 34px;
+      height: 34px;
+      aspect-ratio: 1;
+      border-radius: 8px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+    }
+    .brand-sub {
+      font-weight: 500;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      list-style: none;
+      margin: 0;
+      padding: 0;
+    }
+    .nav-links a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.92rem;
+      font-weight: 500;
+      padding: 8px 2px;
+      transition: color 0.16s ease;
+    }
+    .nav-links a:hover { color: var(--ink); }
+
+    .nav-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .lang-pill {
+      display: inline-flex;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 3px;
+    }
+    .lang-btn {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      min-height: 30px;
+      border-radius: 999px;
+      cursor: pointer;
+      transition: background-color 0.16s ease, color 0.16s ease;
+    }
+    .lang-btn[aria-pressed="true"] {
+      background: var(--card);
+      color: var(--ink);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.10);
+    }
+
+    .btn-primary, .btn-secondary {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      min-height: 44px;
+      padding: 10px 22px;
+      border-radius: 999px;
+      font-size: 0.96rem;
+      font-weight: 600;
+      text-decoration: none;
+      transition: transform 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+      cursor: pointer;
+    }
+    .btn-primary {
+      background: #0071e3;
+      color: #ffffff;
+      border: 1px solid transparent;
+    }
+    .btn-primary:hover {
+      background: #0077ed;
+      transform: translateY(-1px);
+    }
+    .btn-primary:active { transform: translateY(0); }
+
+    .btn-secondary {
+      background: var(--surface);
+      color: var(--ink);
+      border: 1px solid var(--line);
+    }
+    .btn-secondary:hover {
+      border-color: var(--brand);
+      color: var(--brand);
+      transform: translateY(-1px);
+    }
+    .btn-nav {
+      min-height: 36px;
+      padding: 7px 16px;
+      font-size: 0.86rem;
+    }
+
+    /* ---- Hero 第一屏 ---- */
+    .hero {
+      padding: 64px 0 48px;
+      text-align: center;
+    }
+    .hero-badge-row {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 6px 14px 6px 8px;
+      border-radius: 999px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      margin-bottom: 22px;
+      font-size: 0.85rem;
+      font-weight: 500;
+      color: var(--muted);
+    }
+    .hero-badge-row img {
+      width: 24px;
+      height: 24px;
+      aspect-ratio: 1;
+      border-radius: 6px;
+    }
+    .hero-badge-tag {
+      color: var(--brand);
+      font-weight: 600;
+    }
+    .hero h1 {
+      font-size: clamp(2.0rem, 1.3rem + 3.0vw, 3.5rem);
+      line-height: 1.16;
+      letter-spacing: -0.025em;
+      font-weight: 750;
+      max-width: 920px;
+      margin: 0 auto 18px;
+      text-wrap: balance;
+    }
+    .hero-lead {
+      font-size: clamp(1.02rem, 0.95rem + 0.45vw, 1.24rem);
+      color: var(--muted);
+      max-width: 700px;
+      margin: 0 auto 28px;
+      line-height: 1.65;
+    }
+    .hero-cta {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .hero-fact {
+      font-size: 0.86rem;
+      color: var(--muted);
+      margin: 0 0 40px;
+    }
+
+    /* ---- 原生 macOS 听纪工作台交互预览窗 (app-frame) ---- */
+    .app-window {
+      text-align: left;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: var(--shadow-window);
+      overflow: hidden;
+    }
+    .win-titlebar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 18px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    .win-lights {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .win-dot {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+    }
+    .win-dot.r { background: #ff5f57; }
+    .win-dot.y { background: #febc2e; }
+    .win-dot.g { background: #28c840; }
+    .win-title {
+      font-size: 0.84rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-left: 8px;
+    }
+    .win-tabs {
+      display: inline-flex;
+      flex-wrap: wrap;
+      max-width: 100%;
+      background: var(--bg);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .win-tab {
+      appearance: none;
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      min-height: 31px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: background-color 0.16s ease, color 0.16s ease;
+    }
+    .win-tab[aria-selected="true"] {
+      background: var(--brand);
+      color: #ffffff;
+    }
+    .win-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--green-soft);
+      color: var(--green);
+    }
+    .pulse-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .win-body {
+      display: grid;
+      grid-template-columns: 248px 1fr;
+      min-height: 410px;
+    }
+    .win-sidebar {
+      background: var(--surface);
+      border-right: 1px solid var(--line);
+      padding: 18px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+    .side-group-title {
+      font-size: 0.73rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      margin-bottom: 8px;
+      padding-inline: 6px;
+    }
+    .side-item {
+      padding: 9px 10px;
+      border-radius: 9px;
+      font-size: 0.85rem;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .side-item.active {
+      background: var(--brand-soft);
+      color: var(--brand);
+      font-weight: 600;
+    }
+    .side-item small {
+      font-size: 0.74rem;
+      color: var(--muted);
+      font-weight: 400;
+    }
+    .contact-chip-list {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .contact-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px;
+      border-radius: 8px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      font-size: 0.8rem;
+    }
+    .contact-avatar {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-weight: 600;
+    }
+    .avatar-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+    }
+    .avatar-dot.blue { background: var(--brand); }
+    .avatar-dot.teal { background: var(--teal); }
+    .avatar-dot.amber { background: var(--amber); }
+    .voice-tag {
+      font-size: 0.71rem;
+      color: var(--green);
+      font-weight: 600;
+    }
+
+    .win-main {
+      padding: 22px 26px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+    }
+    .win-main[hidden] { display: none; }
+
+    .meeting-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+      flex-wrap: wrap;
+    }
+    .meeting-head h3 {
+      margin: 0 0 4px;
+      font-size: 1.08rem;
+      font-weight: 700;
+    }
+    .meeting-meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+    .hotword-pill {
+      font-size: 0.76rem;
+      font-weight: 600;
+      padding: 5px 11px;
+      border-radius: 999px;
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .dialogue-list {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .turn {
+      padding: 12px 15px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+    .turn.highlight {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+    }
+    .turn-head {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 5px;
+      font-size: 0.8rem;
+    }
+    .spk-badge {
+      font-weight: 700;
+      padding: 2px 8px;
+      border-radius: 6px;
+      font-size: 0.76rem;
+    }
+    .spk-blue { background: var(--brand-soft); color: var(--brand); }
+    .spk-teal { background: var(--teal-soft); color: var(--teal); }
+    .spk-amber { background: var(--amber-soft); color: var(--amber); }
+    .turn-time {
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+      font-size: 0.76rem;
+    }
+    .turn p {
+      margin: 0;
+      font-size: 0.92rem;
+      line-height: 1.6;
+    }
+    .kw {
+      font-weight: 600;
+      color: var(--brand);
+      border-bottom: 1px dashed var(--brand);
+    }
+
+    .win-footer-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-top: 12px;
+      border-top: 1px solid var(--line);
+      font-size: 0.8rem;
+      color: var(--muted);
+      flex-wrap: wrap;
+    }
+    .audio-scrubber {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+      min-width: 200px;
+    }
+    .scrubber-track {
+      flex: 1;
+      height: 6px;
+      border-radius: 999px;
+      background: var(--surface);
+      overflow: hidden;
+      border: 1px solid var(--line);
+    }
+    .scrubber-fill {
+      width: 38%;
+      height: 100%;
+      background: var(--brand);
+      border-radius: 999px;
+    }
+
+    .claim-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: var(--green-soft);
+      border: 1px solid rgba(22, 131, 68, 0.24);
+      font-size: 0.85rem;
+      flex-wrap: wrap;
+    }
+    .claim-box strong { color: var(--green); }
+    .claim-pill {
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: var(--card);
+      color: var(--green);
+      font-weight: 700;
+      font-size: 0.78rem;
+      border: 1px solid var(--line);
+    }
+
+    .minutes-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .minutes-card {
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+    .minutes-card h4 {
+      margin: 0 0 8px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .minutes-card ul {
+      margin: 0;
+      padding-left: 18px;
+      font-size: 0.86rem;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    /* ---- 通用区块 ---- */
+    .section {
+      padding: 76px 0;
+    }
+    .section-surface {
+      background: var(--surface);
+      border-top: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+    }
+    .section-head {
+      max-width: 680px;
+      margin: 0 auto 44px;
+      text-align: center;
+    }
+    .eyebrow {
+      font-size: 0.82rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--brand);
+      margin-bottom: 8px;
+    }
+    .section-head h2 {
+      font-size: clamp(1.65rem, 1.3rem + 1.6vw, 2.35rem);
+      line-height: 1.2;
+      letter-spacing: -0.02em;
+      margin: 0 0 12px;
+      text-wrap: balance;
+    }
+    .section-head p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 1.02rem;
+    }
+
+    /* ---- 核心体验 2x2 卡片 ---- */
+    .feat-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .feat-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 28px;
+      box-shadow: var(--shadow-card);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      transition: transform 0.18s ease;
+    }
+    .feat-card:hover { transform: translateY(-2px); }
+    .feat-icon {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: var(--brand-soft);
+      color: var(--brand);
+      margin-bottom: 12px;
+    }
+    .feat-icon.green { background: var(--green-soft); color: var(--green); }
+    .feat-icon.amber { background: var(--amber-soft); color: var(--amber); }
+    .feat-icon.teal { background: var(--teal-soft); color: var(--teal); }
+    .feat-card h3 {
+      margin: 0 0 8px;
+      font-size: 1.22rem;
+      font-weight: 700;
+    }
+    .feat-card p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+    .mini-preview {
+      padding: 12px 14px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      font-size: 0.82rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+    }
+    .mini-tag {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: var(--card);
+      border: 1px solid var(--line);
+      font-weight: 600;
+      font-size: 0.77rem;
+    }
+
+    /* ---- 三种转写方式 ---- */
+    .mode-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 20px;
+    }
+    .mode-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 28px 24px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 18px;
+      position: relative;
+    }
+    .mode-card.recommended {
+      border: 2px solid var(--brand);
+      box-shadow: var(--shadow-card);
+    }
+    .mode-badge {
+      display: inline-flex;
+      align-self: flex-start;
+      padding: 4px 11px;
+      border-radius: 999px;
+      font-size: 0.76rem;
+      font-weight: 700;
+      background: var(--brand-soft);
+      color: var(--brand);
+      margin-bottom: 10px;
+    }
+    .mode-badge.green { background: var(--green-soft); color: var(--green); }
+    .mode-badge.teal { background: var(--teal-soft); color: var(--teal); }
+    .mode-card h3 {
+      margin: 0 0 8px;
+      font-size: 1.18rem;
+      font-weight: 700;
+    }
+    .mode-card p {
+      margin: 0 0 14px;
+      font-size: 0.93rem;
+      color: var(--muted);
+    }
+    .mode-points {
+      list-style: none;
+      margin: 0;
+      padding: 14px 0 0;
+      border-top: 1px solid var(--line);
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      font-size: 0.86rem;
+    }
+    .mode-points li::before {
+      content: "✓ ";
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    /* ---- 适用场景 ---- */
+    .scene-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 16px;
+    }
+    .scene-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 22px 20px;
+    }
+    .scene-num {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: var(--brand);
+      margin-bottom: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .scene-card h3 {
+      margin: 0 0 8px;
+      font-size: 1.04rem;
+      font-weight: 700;
+    }
+    .scene-card p {
+      margin: 0;
+      font-size: 0.89rem;
+      color: var(--muted);
+    }
+
+    /* ---- 价格方案 ---- */
+    .price-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1fr;
+      gap: 22px;
+      align-items: stretch;
+    }
+    .price-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-lg);
+      padding: 32px 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 20px;
+    }
+    .price-card.featured {
+      border: 2px solid var(--brand);
+      box-shadow: var(--shadow-card);
+    }
+    .price-label {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--brand);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .price-card h3 {
+      margin: 6px 0 6px;
+      font-size: 1.32rem;
+      font-weight: 750;
+    }
+    .price-figure {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      margin: 12px 0 14px;
+    }
+    .price-figure .amount {
+      font-size: 2.4rem;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+    }
+    .price-figure .unit {
+      font-size: 0.92rem;
+      color: var(--muted);
+    }
+    .price-list {
+      list-style: none;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      font-size: 0.93rem;
+    }
+    .price-list li::before {
+      content: "✓ ";
+      color: var(--green);
+      font-weight: 700;
+    }
+
+    .pack-rows {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin-top: 6px;
+    }
+    .pack-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 13px 16px;
+      border-radius: 12px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+    }
+    .pack-row.popular {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+    }
+    .pack-name {
+      font-weight: 700;
+      font-size: 0.95rem;
+    }
+    .pack-sub {
+      display: block;
+      font-size: 0.79rem;
+      color: var(--muted);
+    }
+    .pack-price {
+      font-weight: 750;
+      font-size: 0.98rem;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* ---- 常见问题 FAQ ---- */
+    .faq-list {
+      max-width: 780px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .faq-item {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-md);
+      padding: 4px 20px;
+    }
+    .faq-item summary {
+      cursor: pointer;
+      padding: 16px 0;
+      font-weight: 650;
+      font-size: 1rem;
+      list-style: none;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .faq-item summary::-webkit-details-marker { display: none; }
+    .faq-item summary::after {
+      content: "+";
+      font-size: 1.25rem;
+      color: var(--muted);
+      font-weight: 500;
+      flex: none;
+    }
+    .faq-item[open] summary::after { content: "−"; }
+    .faq-answer {
+      padding: 0 0 18px;
+      color: var(--muted);
+      font-size: 0.94rem;
+      line-height: 1.68;
+    }
+
+    /* ---- 底部召唤与页脚 ---- */
+    .closing-cta {
+      text-align: center;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 26px;
+      padding: 48px 28px;
+      box-shadow: var(--shadow-card);
+      margin-bottom: 48px;
+    }
+    .closing-cta img {
+      width: 64px;
+      height: 64px;
+      aspect-ratio: 1;
+      border-radius: 15px;
+      margin-bottom: 14px;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.14);
+    }
+    .closing-cta h2 {
+      font-size: clamp(1.55rem, 1.25rem + 1.3vw, 2.15rem);
+      margin: 0 0 10px;
+    }
+    .closing-cta p {
+      color: var(--muted);
+      max-width: 540px;
+      margin: 0 auto 24px;
+    }
+
+    .site-footer {
+      border-top: 1px solid var(--line);
+      padding: 28px 0 44px;
+      font-size: 0.86rem;
+      color: var(--muted);
+    }
+    .footer-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .footer-links {
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      flex-wrap: wrap;
+    }
+    .footer-links a {
+      color: var(--muted);
+      text-decoration: none;
+    }
+    .footer-links a:hover { color: var(--brand); }
+
+    /* ---- 响应式断点 ---- */
+    @media (max-width: 960px) {
+      .nav-links { display: none; }
+      .win-body { grid-template-columns: 1fr; }
+      .win-sidebar {
+        border-right: 0;
+        border-bottom: 1px solid var(--line);
+        flex-direction: row;
+        flex-wrap: wrap;
+      }
+      .win-sidebar > div { flex: 1 1 220px; }
+      .mode-grid { grid-template-columns: 1fr; }
+      .scene-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .price-grid { grid-template-columns: 1fr; }
+    }
+    @media (max-width: 640px) {
+      .wrap { width: calc(100% - 32px); }
+      .hero { padding: 36px 0 28px; }
+      .hero-badge-row {
+        max-width: 100%;
+        flex-wrap: wrap;
+        justify-content: center;
+        border-radius: 14px;
+        padding: 8px 12px;
+        text-align: center;
+      }
+      .section { padding: 52px 0; }
+      .feat-grid, .scene-grid, .minutes-grid { grid-template-columns: 1fr; }
+      .hero-cta .btn-primary, .hero-cta .btn-secondary { width: 100%; }
+      .brand-sub, .btn-nav { display: none; }
+      .win-titlebar { padding: 12px 14px; }
+      .win-tabs { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .win-tab { padding: 6px 4px; font-size: 0.74rem; text-align: center; }
+      .win-main { padding: 18px 16px; }
+      .feat-card, .mode-card, .price-card { padding: 22px 18px; }
+    }
+  </style>
 </head>
-<body>
+<body id="top">
+  <a href="#main-title" class="skip-link" data-i18n="skip">跳至正文内容</a>
 
-<div class="lang-switch">
-  <button class="lang-btn" onclick="setLang('zh')" id="btn-zh">中文</button>
-  <button class="lang-btn" onclick="setLang('en')" id="btn-en">EN</button>
-</div>
+  <header class="site-header">
+    <div class="wrap nav-inner">
+      <a href="#top" class="brand-link">
+        <img src="./icon.png" alt="听纪 AuraNote 应用图标" width="34" height="34">
+        <span><span data-i18n="brand_name">听纪 AuraNote</span> <span class="brand-sub" data-i18n="brand_platform">· Mac</span></span>
+      </a>
 
-<!-- ======== 中文 ======== -->
-<div id="zh" class="lang-content">
+      <nav aria-label="主导航">
+        <ul class="nav-links" role="list">
+          <li><a href="#features" data-i18n="nav_features">核心体验</a></li>
+          <li><a href="#modes" data-i18n="nav_modes">三种模式</a></li>
+          <li><a href="#scenarios" data-i18n="nav_scenarios">适用场景</a></li>
+          <li><a href="#pricing" data-i18n="nav_pricing">价格方案</a></li>
+          <li><a href="#faq" data-i18n="nav_faq">常见问题</a></li>
+        </ul>
+      </nav>
 
-<div class="logo">AuraNote · <span>听纪</span></div>
-<div class="tagline">端侧离线 AI 会议纪要 — 实时转写 · 声纹分离 · 全程本地</div>
+      <div class="nav-actions">
+        <div class="lang-pill" role="group" aria-label="Language">
+          <button type="button" class="lang-btn" id="btn-zh" aria-pressed="true" onclick="setAuraLang('zh')">中文</button>
+          <button type="button" class="lang-btn" id="btn-en" aria-pressed="false" onclick="setAuraLang('en')">EN</button>
+        </div>
+        <a href="https://apps.apple.com/cn/app/id6790763833?mt=12" class="btn-primary btn-nav js-store-link" data-i18n="nav_download">Mac App Store 下载</a>
+      </div>
+    </div>
+  </header>
 
-<div class="badges">
-  <span class="badge badge-macos">macOS 14+</span>
-  <span class="badge badge-swift">Swift 5.9</span>
-  <span class="badge badge-ver">v1.2.1</span>
-  <span class="badge badge-privacy">隐私优先</span>
-  <span class="badge badge-appstore">App Store</span>
-</div>
+  <main>
+    <!-- 第一屏：产品主张 + 原生 macOS 窗口交互预览 -->
+    <section class="hero">
+      <div class="wrap">
+        <div class="hero-badge-row">
+          <img src="./icon.png" alt="" width="24" height="24">
+          <span class="hero-badge-tag" data-i18n="hero_pill_tag">macOS 原生效率工具</span>
+          <span data-i18n="hero_pill_text">无包月订阅 · 离线永久用，云端按需充</span>
+        </div>
 
-<h1>产品简介</h1>
+        <h1 id="main-title" tabindex="-1" data-i18n="hero_title">开完会，<br>纪要和发言人已经分好了。</h1>
+        <p class="hero-lead" data-i18n="hero_lead">
+          专为 Mac 打造的会议录音与声纹纪要工具。自动区分发言人并在本机匹配熟人声音。录音、导入或重新转写时，可以选择官方云端、本机离线或自带密钥。
+        </p>
 
-<p><strong>听纪（AuraNote）</strong> 是一款<strong>仅支持 macOS</strong>、<strong>完全本地离线运行</strong>的智能会议纪要应用。基于 FunASR（sherpa-onnx）语音识别引擎与 Pyannote 3.0 声纹分离技术，所有音频数据均在本地处理，<strong>无需联网，你的会议内容永远不会离开你的设备</strong>。</p>
+        <div class="hero-cta">
+          <a href="https://apps.apple.com/cn/app/id6790763833?mt=12" class="btn-primary js-store-link" data-i18n="cta_download">在 Mac App Store 下载</a>
+          <a href="#modes" class="btn-secondary" data-i18n="cta_explore">查看三种转写模式</a>
+        </div>
+        <p class="hero-fact" data-i18n="hero_fact">应用下载 $1.99（无自动续费） · 本机离线 + 自带密钥永久可用 · 官方云端转写与 AI 纪要按需充值 · 支持 macOS 15.5 及以上</p>
 
-<h2>核心功能</h2>
+        <!-- 原生 macOS 听纪工作台实景交互预览 -->
+        <div class="app-window" aria-label="听纪 AuraNote macOS 界面互动预览">
+          <div class="win-titlebar">
+            <div class="win-lights">
+              <span class="win-dot r" aria-hidden="true"></span>
+              <span class="win-dot y" aria-hidden="true"></span>
+              <span class="win-dot g" aria-hidden="true"></span>
+              <span class="win-title" data-i18n="win_title">听纪 AuraNote — Q3 产品研发周会</span>
+            </div>
 
-<div class="features">
-  <div class="feat">
-    <h3>🎙️ 实时流式转写</h3>
-    <p>基于 Paraformer Online 的毫秒级流式语音转文字，录音过程中实时上屏，自动标点恢复。</p>
-  </div>
-  <div class="feat">
-    <h3>📁 音频文件导入</h3>
-    <p>支持 WAV / MP3 / M4A / FLAC 等多种格式，自动提取录制时间元数据，全自动离线分析流水线。</p>
-  </div>
-  <div class="feat">
-    <h3>🧑‍🤝‍🧑 声纹分离</h3>
-    <p>三级声纹分离：能量 VAD → Pyannote 3.0 Neural VAD → eres2net 512维声纹提取 + 增量聚类。多说话人自动标注，已知联系人自动匹配。</p>
-  </div>
-  <div class="feat">
-    <h3>📚 声纹人脉库</h3>
-    <p>本地 SQLite 持久化联系人声纹向量，越用越准。支持手动创建、编辑和管理联系人档案。</p>
-  </div>
-  <div class="feat">
-    <h3>🤝 会议管理</h3>
-    <p>会议元数据管理、同主题延续录音、完整历史记录持久化存储。</p>
-  </div>
-  <div class="feat">
-    <h3>🔥 热词注入</h3>
-    <p>内置热词预设管理器，录音前选择行业分类，ASR 识别时自动注入，大幅提升专业术语准确率。</p>
-  </div>
-  <div class="feat">
-    <h3>⚙️ 转写审阅</h3>
-    <p>审阅模式下支持手动编辑文本、调整说话人标签，展示会议元数据与参会人统计。</p>
-  </div>
-  <div class="feat">
-    <h3>🏠 离线沙盒存储</h3>
-    <p>全部数据存储于 App 沙盒 Documents 目录，绝不上传，杜绝隐私泄露。</p>
-  </div>
-</div>
+            <div class="win-tabs" role="tablist" aria-label="工作台视图切换">
+              <button type="button" class="win-tab" role="tab" id="tab-live" aria-selected="true" aria-controls="panel-live" tabindex="0" onclick="selectPreviewTab('live')" data-i18n="tab_live">实时分角色转写</button>
+              <button type="button" class="win-tab" role="tab" id="tab-review" aria-selected="false" aria-controls="panel-review" tabindex="-1" onclick="selectPreviewTab('review')" data-i18n="tab_review">点句回听与认领</button>
+              <button type="button" class="win-tab" role="tab" id="tab-minutes" aria-selected="false" aria-controls="panel-minutes" tabindex="-1" onclick="selectPreviewTab('minutes')" data-i18n="tab_minutes">一键结构化纪要</button>
+            </div>
 
-<h1>技术架构</h1>
+            <span class="win-status-pill">
+              <span class="pulse-dot" aria-hidden="true"></span>
+              <span data-i18n="win_engine">官方云端高精</span>
+            </span>
+          </div>
 
-<table>
-  <tr><th>层级</th><th>技术</th></tr>
-  <tr><td>UI 框架</td><td>SwiftUI（macOS 14+）</td></tr>
-  <tr><td>数据库</td><td>SQLite（本地沙盒）</td></tr>
-  <tr><td>实时 ASR</td><td>Paraformer Online（sherpa-onnx 流式）</td></tr>
-  <tr><td>离线 ASR</td><td>Paraformer Offline（sherpa-onnx，token 级时间戳）</td></tr>
-  <tr><td>声纹分割</td><td>Pyannote 3.0 INT8（10ms 帧级）</td></tr>
-  <tr><td>声纹提取</td><td>eres2net（512 维）</td></tr>
-  <tr><td>标点恢复</td><td>CT-Transformer</td></tr>
-  <tr><td>VAD</td><td>Silero VAD + 振幅 VAD</td></tr>
-  <tr><td>推理引擎</td><td>ONNX Runtime（sherpa-onnx 封装）</td></tr>
-</table>
+          <div class="win-body">
+            <aside class="win-sidebar" aria-label="会议与声纹人脉侧栏">
+              <div>
+                <div class="side-group-title" data-i18n="side_meetings">近期会议记录</div>
+                <div class="side-item active">
+                  <span data-i18n="m1_title">Q3 产品研发周会</span>
+                  <small data-i18n="m1_meta">今天 10:00 · 3 位发言人</small>
+                </div>
+                <div class="side-item">
+                  <span data-i18n="m2_title">华南大客户需求访谈</span>
+                  <small data-i18n="m2_meta">昨天 15:30 · 外部录音导入</small>
+                </div>
+                <div class="side-item">
+                  <span data-i18n="m3_title">内网安全闭门评审</span>
+                  <small data-i18n="m3_meta">周一 · 本机离线模式</small>
+                </div>
+              </div>
 
-<h1>AI 模型清单</h1>
+              <div>
+                <div class="side-group-title" data-i18n="side_contacts">已记住的熟人声音</div>
+                <div class="contact-chip-list">
+                  <div class="contact-row">
+                    <span class="contact-avatar"><span class="avatar-dot blue"></span><span data-i18n="c1_name">陈总监 · 产品</span></span>
+                    <span class="voice-tag" data-i18n="c_matched">自动识别</span>
+                  </div>
+                  <div class="contact-row">
+                    <span class="contact-avatar"><span class="avatar-dot teal"></span><span data-i18n="c2_name">林工 · 研发</span></span>
+                    <span class="voice-tag" data-i18n="c_matched">自动识别</span>
+                  </div>
+                  <div class="contact-row">
+                    <span class="contact-avatar"><span class="avatar-dot amber"></span><span data-i18n="c3_name">苏晴 · 市场</span></span>
+                    <span class="voice-tag" data-i18n="c_matched">自动识别</span>
+                  </div>
+                </div>
+              </div>
+            </aside>
 
-<table>
-  <tr><th>模型</th><th>大小</th><th>用途</th></tr>
-  <tr><td>Paraformer</td><td>227MB (int8) / 823MB (fp32)</td><td>伪流式实时 + 离线高精度转写</td></tr>
-  <tr><td>CT-Transformer</td><td>72MB</td><td>标点符号恢复</td></tr>
-  <tr><td>Silero VAD</td><td>1.7MB</td><td>语音活动检测</td></tr>
-  <tr><td>Pyannote 3.0 INT8</td><td>1.5MB</td><td>帧级说话人切换检测</td></tr>
-  <tr><td>eres2net</td><td>~40MB</td><td>512 维声纹向量提取</td></tr>
-</table>
+            <!-- 面板 1：实时分角色转写 -->
+            <div class="win-main" id="panel-live" role="tabpanel" aria-labelledby="tab-live">
+              <div class="meeting-head">
+                <div>
+                  <h3 data-i18n="live_h3">正在实时记录 · 自动识别参会人姓名</h3>
+                  <div class="meeting-meta" data-i18n="live_meta">已持续 24 分 18 秒 · 已识别 3 位熟人声纹</div>
+                </div>
+                <span class="hotword-pill" data-i18n="hotword_active">已启用自定义热词</span>
+              </div>
 
-<p style="color:var(--muted);font-size:13px;">所有模型以 ONNX 格式内置于 App Bundle，通过 sherpa-onnx 调用，<strong>无需网络，无需外部依赖</strong>。</p>
+              <div class="dialogue-list">
+                <div class="turn">
+                  <div class="turn-head">
+                    <span class="spk-badge spk-blue" data-i18n="c1_name">陈总监 · 产品</span>
+                    <span class="turn-time">10:18:04</span>
+                  </div>
+                  <p data-i18n="turn_1">这次企业版客户最关心的是私有化交付周期，我们需要把核心验收标准在本周五前敲定下来。</p>
+                </div>
 
-<h1>处理流水线</h1>
+                <div class="turn">
+                  <div class="turn-head">
+                    <span class="spk-badge spk-teal" data-i18n="c2_name">林工 · 研发</span>
+                    <span class="turn-time">10:18:21</span>
+                  </div>
+                  <p data-i18n="turn_2">后端联调已经跑通了，周四下午可以出一版完整的灰度测试包，性能压测报告我同步发到群里。</p>
+                </div>
 
-<pre class="pipeline">
-<span class="hl">实时录音模式：</span>
-  麦克风 → 增益/降噪 → 重采样(16kHz)
-        <span class="arrow">├─→</span> [<span class="pipe">流式 ASR</span>] Paraformer Online → 实时文本
-        <span class="arrow">└─→</span> [<span class="pipe">VAD 切割</span>] 攒批 8s → Pyannote + eres2net → 说话人标签
-  <span class="arrow">↓ 停止录音</span>
-  [<span class="hl">离线精分析</span>] 全量音频 → Pyannote + eres2net + 增量聚类
-            <span class="arrow">↓ 声纹 chunk</span>
-         Paraformer Offline → 高精度转写 → 声纹对齐 → 联系人匹配
+                <div class="turn highlight">
+                  <div class="turn-head">
+                    <span class="spk-badge spk-amber" data-i18n="c3_name">苏晴 · 市场</span>
+                    <span class="turn-time">10:18:39</span>
+                  </div>
+                  <p data-i18n="turn_3">太好了，那客户宣讲资料和官网更新我安排在周五上午定稿，下午直接配合销售团队对外同步。</p>
+                </div>
+              </div>
 
-<span class="hl">音频导入模式：</span>
-  音频文件 → 元数据提取 → AVAssetReader 解码 → 同下离线精分析流水线
-</pre>
+              <div class="win-footer-bar">
+                <span data-i18n="live_foot_left">支持边录边改 · 也可直接拖入手机或录音笔音频（M4A / MP3 / WAV / FLAC）</span>
+                <span data-i18n="live_foot_right">剩余云端时长：4 小时 52 分</span>
+              </div>
+            </div>
 
-<h1>隐私承诺</h1>
-<ul>
-  <li><strong>零网络传输</strong>：所有音频、文本、声纹数据仅在本地处理</li>
-  <li><strong>沙盒存储</strong>：数据仅存储于 App 沙盒</li>
-  <li><strong>麦克风权限</strong>：用户主动点击录音时才启用</li>
-  <li>详见 <a href="./PRIVACY.md">隐私政策</a></li>
-</ul>
+            <!-- 面板 2：点句回听与声纹认领 -->
+            <div class="win-main" id="panel-review" role="tabpanel" aria-labelledby="tab-review" hidden>
+              <div class="meeting-head">
+                <div>
+                  <h3 data-i18n="rev_h3">点击任意一句话，立即跳回那几秒原声核对</h3>
+                  <div class="meeting-meta" data-i18n="rev_meta">无需从头拖动两小时录音条 · 新参会人只需认领一次，下次开会开口自动署真名</div>
+                </div>
+                <span class="hotword-pill" data-i18n="rev_badge">原声毫秒级定位</span>
+              </div>
 
-<h1>文档</h1>
-<table>
-  <tr><td><a href="./doc/functional_spec.md">功能规格说明</a></td><td>完整功能规格与处理流水线详解</td></tr>
-  <tr><td><a href="./doc/feature.md">功能需求</a></td><td>产品功能需求概述</td></tr>
-  <tr><td><a href="./doc/pipeline.md">处理流水线</a></td><td>声纹分离与转写处理管线</td></tr>
-  <tr><td><a href="./doc/speaker_diarization_logic.md">声纹分离逻辑</a></td><td>说话人分离算法细节</td></tr>
-  <tr><td><a href="./PRIVACY.md">隐私政策</a></td><td>数据隐私声明</td></tr>
-</table>
+              <div class="claim-box">
+                <span data-i18n="claim_text">发现新发言人声音：将「新发言人 4」一键认领并存入人脉库为 <strong>王敏 · 法务顾问</strong></span>
+                <span class="claim-pill" data-i18n="claim_btn">✓ 已记住该声音，后续会议自动匹配</span>
+              </div>
 
-<div class="footer">
-  Built by <a href="https://github.com/EastlakeStudio">EastlakeStudio</a> · 数据你做主，隐私不将就
-</div>
+              <div class="dialogue-list">
+                <div class="turn highlight">
+                  <div class="turn-head">
+                    <span class="spk-badge spk-blue" data-i18n="rev_spk">▶ 正在回放原声 · 王敏（法务顾问）</span>
+                    <span class="turn-time">00:14:26 - 00:14:41</span>
+                  </div>
+                  <p data-i18n="rev_turn">合同第七条的数据保密附件我已经补充了双语条款，建议在正式盖章前让对方采购负责人再确认一次。</p>
+                </div>
+              </div>
 
-</div>
+              <div class="win-footer-bar">
+                <div class="audio-scrubber">
+                  <span>14:26</span>
+                  <div class="scrubber-track"><div class="scrubber-fill"></div></div>
+                  <span>38:50</span>
+                </div>
+                <span data-i18n="rev_foot">人脉声纹档案仅保存在您的 Mac 本机</span>
+              </div>
+            </div>
 
-<!-- ======== English ======== -->
-<div id="en" class="lang-content" style="display:none">
+            <!-- 面板 3：一键结构化纪要 -->
+            <div class="win-main" id="panel-minutes" role="tabpanel" aria-labelledby="tab-minutes" hidden>
+              <div class="meeting-head">
+                <div>
+                  <h3 data-i18n="min_h3">散乱的一小时讨论，几秒提炼成清晰结论与待办</h3>
+                  <div class="meeting-meta" data-i18n="min_meta">发言人真实姓名自动带入待办责任人 · 支持一键复制 Markdown 或导出归档</div>
+                </div>
+                <span class="hotword-pill" data-i18n="min_badge">一键复制发群</span>
+              </div>
 
-<div class="logo">AuraNote · <span>听纪</span></div>
-<div class="tagline">On-Device AI Meeting Minutes — Live Transcription · Voiceprint Diarization · 100% Local</div>
+              <div class="minutes-grid">
+                <div class="minutes-card">
+                  <h4 data-i18n="min_c1_title">📌 会议核心决议</h4>
+                  <ul>
+                    <li data-i18n="min_c1_1">确认企业版私有化交付验收标准于本周五前锁定，不再追加临时需求。</li>
+                    <li data-i18n="min_c1_2">后端灰度包定于周四下午发布，市场对外宣讲材料周五同步上线。</li>
+                    <li data-i18n="min_c1_3">涉密客户合同统一采用新版双语数据保密附件。</li>
+                  </ul>
+                </div>
+                <div class="minutes-card">
+                  <h4 data-i18n="min_c2_title">✅ 责任人待办清单</h4>
+                  <ul>
+                    <li data-i18n="min_c2_1"><strong>林工</strong>：周四 18:00 前交付灰度测试包与压测报告。</li>
+                    <li data-i18n="min_c2_2"><strong>苏晴</strong>：周五中午前完成客户宣讲册与官网产品页更新。</li>
+                    <li data-i18n="min_c2_3"><strong>王敏</strong>：跟进客户采购负责人确认第七条保密附件。</li>
+                  </ul>
+                </div>
+              </div>
 
-<div class="badges">
-  <span class="badge badge-macos">macOS 14+</span>
-  <span class="badge badge-swift">Swift 5.9</span>
-  <span class="badge badge-ver">v1.2.1</span>
-  <span class="badge badge-privacy">Privacy First</span>
-  <span class="badge badge-appstore">App Store</span>
-</div>
+              <div class="win-footer-bar">
+                <span data-i18n="min_foot_left">支持完整逐字稿与结构化纪要双视图对照审阅</span>
+                <span data-i18n="min_foot_right">一键导出 TXT / Markdown</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
 
-<h1>Overview</h1>
+    <!-- 第二屏：四大核心使用体验 -->
+    <section class="section section-surface" id="features">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="feat_eyebrow">核心体验</div>
+          <h2 data-i18n="feat_title">把会后一小时的苦力活，缩减到三分钟</h2>
+          <p data-i18n="feat_sub">从按下录音或拖入音频的那一刻起，分角色、认熟人、纠术语、列待办全部顺畅衔接。</p>
+        </div>
 
-<p><strong>AuraNote (听纪)</strong> is a <strong>macOS-only, fully offline, on-device</strong> intelligent meeting minutes app. Built on FunASR (sherpa-onnx) speech recognition and Pyannote 3.0 voiceprint diarization technology, all audio data is processed locally — <strong>no network required, your meeting content never leaves your device</strong>.</p>
+        <div class="feat-grid">
+          <article class="feat-card">
+            <div>
+              <div class="feat-icon" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              </div>
+              <h3 data-i18n="f1_title">听声辨人，熟人开口自动署名</h3>
+              <p data-i18n="f1_desc">多人讨论自动按声音拆分对话。只需点一次把某段声音认领为“陈总监”，以后每次周会他一开口，逐字稿直接标好真名与职位，告别满屏分不清的“说话人 1、说话人 2”。</p>
+            </div>
+            <div class="mini-preview">
+              <span class="mini-tag" data-i18n="f1_t1">自动区分多位发言人</span>
+              <span class="mini-tag" data-i18n="f1_t2">本机熟人声纹记忆</span>
+            </div>
+          </article>
 
-<h2>Core Features</h2>
+          <article class="feat-card">
+            <div>
+              <div class="feat-icon teal" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+              </div>
+              <h3 data-i18n="f2_title">现场实时录，外部录音也能拖入即转</h3>
+              <p data-i18n="f2_desc">开会时在 Mac 上边录边看实时文字；外出用手机语音备忘录或录音笔录好的长音频，回到电脑前直接拖进窗口，支持 M4A、MP3、WAV、FLAC 等主流格式自动分角色成稿。</p>
+            </div>
+            <div class="mini-preview">
+              <span class="mini-tag" data-i18n="f2_t1">麦克风实时出字</span>
+              <span class="mini-tag" data-i18n="f2_t2">同主题分段续录</span>
+              <span class="mini-tag">M4A / MP3 / WAV / FLAC</span>
+            </div>
+          </article>
 
-<div class="features">
-  <div class="feat">
-    <h3>🎙️ Real-Time Streaming ASR</h3>
-    <p>Millisecond-level Paraformer Online streaming transcription with automatic punctuation restoration during recording.</p>
-  </div>
-  <div class="feat">
-    <h3>📁 Audio File Import</h3>
-    <p>Supports WAV / MP3 / M4A / FLAC and more. Auto-extracts recording metadata and triggers offline analysis pipeline.</p>
-  </div>
-  <div class="feat">
-    <h3>🧑‍🤝‍🧑 Speaker Diarization</h3>
-    <p>Three-stage pipeline: Energy VAD → Pyannote 3.0 Neural VAD → eres2net 512-dim embeddings + incremental clustering. Auto-labeling and known-contact matching.</p>
-  </div>
-  <div class="feat">
-    <h3>📚 Voiceprint Library</h3>
-    <p>Persistent local SQLite voiceprint storage. Improves with use. Full contact profile management.</p>
-  </div>
-  <div class="feat">
-    <h3>🤝 Meeting Management</h3>
-    <p>Metadata management, continuous recording for multi-session meetings, persistent history storage.</p>
-  </div>
-  <div class="feat">
-    <h3>🔥 Hotword Injection</h3>
-    <p>Built-in hotword preset manager with industry categories. Auto-injected during ASR for superior domain terminology accuracy.</p>
-  </div>
-  <div class="feat">
-    <h3>⚙️ Transcript Review</h3>
-    <p>Full editing capabilities in review mode. Adjust speaker labels, view metadata and participant statistics.</p>
-  </div>
-  <div class="feat">
-    <h3>🏠 Offline Sandbox Storage</h3>
-    <p>All data stored in App sandbox Documents directory. Never uploaded. Zero privacy leaks.</p>
-  </div>
-</div>
+          <article class="feat-card">
+            <div>
+              <div class="feat-icon amber" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.287 1.288L3 12l5.8 1.9a2 2 0 0 1 1.288 1.287L12 21l1.9-5.8a2 2 0 0 1 1.287-1.288L21 12l-5.8-1.9a2 2 0 0 1-1.288-1.287Z"/></svg>
+              </div>
+              <h3 data-i18n="f3_title">行业热词加持，专业术语不再跑偏</h3>
+              <p data-i18n="f3_desc">可管理行业词库，也可添加产品名、客户简称或项目代号。官方云端转写可使用你明确配置的自定义热词来辅助识别。</p>
+            </div>
+            <div class="mini-preview">
+              <span class="mini-tag" data-i18n="f3_t1">预设行业词包</span>
+              <span class="mini-tag" data-i18n="f3_t2">自定义项目代号与人名</span>
+            </div>
+          </article>
 
-<h1>Tech Stack</h1>
+          <article class="feat-card">
+            <div>
+              <div class="feat-icon green" aria-hidden="true">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/></svg>
+              </div>
+              <h3 data-i18n="f4_title">点句回听原声，一键提炼结论与待办</h3>
+              <p data-i18n="f4_desc">审阅时点击任意一句话即可精准回放那几秒录音，重要数字和承诺随时复核；校对完成后可一键提炼会议摘要、决议和带负责人的待办事项，直接复制发进工作群。</p>
+            </div>
+            <div class="mini-preview">
+              <span class="mini-tag" data-i18n="f4_t1">点字即播对应原声</span>
+              <span class="mini-tag" data-i18n="f4_t2">结构化决议与待办导出</span>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
 
-<table>
-  <tr><th>Layer</th><th>Technology</th></tr>
-  <tr><td>UI</td><td>SwiftUI (macOS 14+)</td></tr>
-  <tr><td>Database</td><td>SQLite (local sandbox)</td></tr>
-  <tr><td>Online ASR</td><td>Paraformer Online (sherpa-onnx streaming)</td></tr>
-  <tr><td>Offline ASR</td><td>Paraformer Offline (sherpa-onnx, token-level timestamps)</td></tr>
-  <tr><td>Segmentation</td><td>Pyannote 3.0 INT8 (10ms frame-level)</td></tr>
-  <tr><td>Embedding</td><td>eres2net (512-dim)</td></tr>
-  <tr><td>Punctuation</td><td>CT-Transformer</td></tr>
-  <tr><td>VAD</td><td>Silero VAD + Amplitude VAD</td></tr>
-  <tr><td>Inference</td><td>ONNX Runtime (via sherpa-onnx)</td></tr>
-</table>
+    <!-- 第三屏：三种转写模式 -->
+    <section class="section" id="modes">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="modes_eyebrow">三模自由切换</div>
+          <h2 data-i18n="modes_title">既要大模型的高准确率，也要离线保密的安全感</h2>
+          <p data-i18n="modes_sub">录音、导入或重新转写时，为这次操作选择合适的引擎。</p>
+        </div>
 
-<h1>AI Models</h1>
+        <div class="mode-grid">
+          <article class="mode-card recommended">
+            <div>
+              <span class="mode-badge" data-i18n="m_cloud_badge">无需自备账号或密钥</span>
+              <h3 data-i18n="m_cloud_title">官方云端高精模式</h3>
+              <p data-i18n="m_cloud_desc">主动选择官方云端并确认服务商授权后即可使用。中国大陆区直连阿里云百炼，海外及港澳台经 padap.cn 与 OpenRouter 调用 Microsoft MAI-Transcribe-2.5。</p>
+            </div>
+            <ul class="mode-points">
+              <li data-i18n="m_cloud_p1">国内直连阿里云百炼、海外直连 OpenRouter，按需购买时长包即用（同步支持官方 AI 纪要）</li>
+              <li data-i18n="m_cloud_p2">本机检测语音，按送去识别的片段时长计费</li>
+              <li data-i18n="m_cloud_p3">可选加时包长期有效，原始录音与声纹全程留在 Mac 本机</li>
+            </ul>
+          </article>
 
-<table>
-  <tr><th>Model</th><th>Size</th><th>Purpose</th></tr>
-  <tr><td>Paraformer</td><td>227MB (int8) / 823MB (fp32)</td><td>Pseudo-streaming real-time + offline high-precision transcription</td></tr>
-  <tr><td>CT-Transformer</td><td>72MB</td><td>Punctuation restoration</td></tr>
-  <tr><td>Silero VAD</td><td>1.7MB</td><td>Voice activity detection</td></tr>
-  <tr><td>Pyannote 3.0 INT8</td><td>1.5MB</td><td>Frame-level speaker change detection</td></tr>
-  <tr><td>eres2net</td><td>~40MB</td><td>512-dim voiceprint embedding extraction</td></tr>
-</table>
+          <article class="mode-card">
+            <div>
+              <span class="mode-badge green" data-i18n="m_local_badge">端侧识别 · 会议音频留在本机</span>
+              <h3 data-i18n="m_local_title">本机离线模式</h3>
+              <p data-i18n="m_local_desc">录音、分辨发言人和生成逐字稿均在 Mac 上完成。首次选用某种识别语言时，macOS 可能需要联网下载 Apple 语音资源。</p>
+            </div>
+            <ul class="mode-points">
+              <li data-i18n="m_local_p1">下载应用后永久免费、不限录音与转写时长</li>
+              <li data-i18n="m_local_p2">本机识别不上传会议音频和转写文本</li>
+              <li data-i18n="m_local_p3">准备好所需语言资源后，可在断网时录音和转写</li>
+            </ul>
+          </article>
 
-<p style="color:var(--muted);font-size:13px;">All models are bundled as ONNX in the App Bundle via sherpa-onnx — <strong>no network, no external dependencies</strong>.</p>
+          <article class="mode-card">
+            <div>
+              <span class="mode-badge teal" data-i18n="m_byok_badge">高频进阶 · 0 平台附加费</span>
+              <h3 data-i18n="m_byok_title">自带密钥模式（BYOK）</h3>
+              <p data-i18n="m_byok_desc">如果你手头已有阿里云百炼、Google Gemini、OpenAI 或 OpenRouter 等平台密钥，填入即可直接调用转写与 AI 智能纪要总结。</p>
+            </div>
+            <ul class="mode-points">
+              <li data-i18n="m_byok_p1">听纪不抽成、不额外收费，仅消耗你自有账号额度</li>
+              <li data-i18n="m_byok_p2">使用 macOS 系统钥匙串管理 API 密钥</li>
+              <li data-i18n="m_byok_p3">自由选用你偏好的云端大模型生成深度会议纪要</li>
+            </ul>
+          </article>
+        </div>
+      </div>
+    </section>
 
-<h1>Processing Pipeline</h1>
+    <!-- 第四屏：典型使用场景 -->
+    <section class="section section-surface" id="scenarios">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="sc_eyebrow">适用场景</div>
+          <h2 data-i18n="sc_title">无论日常周会还是两小时深度访谈，都能稳稳接住</h2>
+          <p data-i18n="sc_sub">为高频沟通的职场人、咨询顾问、研究者与内容创作者量身打磨。</p>
+        </div>
 
-<pre class="pipeline">
-<span class="hl">Live Recording Mode:</span>
-  Mic → Gain/Denoise → Resample (16kHz)
-      <span class="arrow">├─→</span> [<span class="pipe">Streaming ASR</span>] Paraformer Online → Real-time text
-      <span class="arrow">└─→</span> [<span class="pipe">VAD Cuts</span>] Batch 8s → Pyannote + eres2net → Speaker labels
-  <span class="arrow">↓ Stop Recording</span>
-  [<span class="hl">Offline Refinement</span>] Full audio → Pyannote + eres2net + Clustering
-              <span class="arrow">↓ Voiceprint chunks</span>
-         Paraformer Offline → High-precision → Alignment → Contact matching
+        <div class="scene-grid">
+          <article class="scene-card">
+            <div class="scene-num">01</div>
+            <h3 data-i18n="s1_title">团队周会与项目评审</h3>
+            <p data-i18n="s1_desc">自动认出产品、研发、测试各自说了什么，谁拍的板、谁领的任务一目了然，散会即可把待办发进群。</p>
+          </article>
 
-<span class="hl">File Import Mode:</span>
-  Audio file → Metadata extraction → AVAssetReader decode → Same offline pipeline
-</pre>
+          <article class="scene-card">
+            <div class="scene-num">02</div>
+            <h3 data-i18n="s2_title">客户访谈与咨询尽调</h3>
+            <p data-i18n="s2_desc">把外出用手机录下的长访谈拖入 Mac 自动区分主客问答，写报告时点选原句秒回原声核实，不漏关键诉求。</p>
+          </article>
 
-<h1>Privacy Commitment</h1>
-<ul>
-  <li><strong>Zero network transmission</strong> — all audio, text, and voiceprint data stays local</li>
-  <li><strong>Sandbox storage</strong> — data stored exclusively in App sandbox</li>
-  <li><strong>Microphone consent</strong> — only activated when user starts recording</li>
-  <li>See <a href="./PRIVACY.md">Privacy Policy</a></li>
-</ul>
+          <article class="scene-card">
+            <div class="scene-num">03</div>
+            <h3 data-i18n="s3_title">保密会议与法务沟通</h3>
+            <p data-i18n="s3_desc">涉及未公开的财务、法务或研发议题时，可以选择本机离线转写，让录音和逐字稿留在 Mac。提前准备好所需的 Apple 语音资源，即可断网识别。</p>
+          </article>
 
-<h1>Documentation</h1>
-<table>
-  <tr><td><a href="./doc/functional_spec.md">Functional Specification</a></td><td>Complete feature and pipeline specification</td></tr>
-  <tr><td><a href="./doc/feature.md">Feature Requirements</a></td><td>Product feature overview</td></tr>
-  <tr><td><a href="./doc/pipeline.md">Processing Pipeline</a></td><td>Diarization and transcription pipeline</td></tr>
-  <tr><td><a href="./doc/speaker_diarization_logic.md">Diarization Logic</a></td><td>Speaker separation algorithm details</td></tr>
-  <tr><td><a href="./PRIVACY.md">Privacy Policy</a></td><td>Data privacy statement</td></tr>
-</table>
+          <article class="scene-card">
+            <div class="scene-num">04</div>
+            <h3 data-i18n="s4_title">行业讲座与跨语种研讨</h3>
+            <p data-i18n="s4_desc">提前勾选专业领域热词，面对中英夹杂的技术分享、学术讨论或培训课程也能准确还原核心观点。</p>
+          </article>
+        </div>
+      </div>
+    </section>
 
-<div class="footer">
-  Built by <a href="https://github.com/EastlakeStudio">EastlakeStudio</a> · Your data, your privacy
-</div>
+    <!-- 第五屏：价格方案 -->
+    <section class="section" id="pricing">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="pr_eyebrow">透明定价</div>
+          <h2 data-i18n="pr_title">拒绝月月自动扣费，本地永久用、云端按量算</h2>
+          <p data-i18n="pr_sub">付费下载后即可永久使用本机离线和自带密钥模式；官方云端转写与内置 AI 纪要共用时长包，按需购买、永不过期。</p>
+        </div>
 
-</div>
+        <div class="price-grid">
+          <div class="price-card featured">
+            <div>
+              <div class="price-label" data-i18n="p1_label">Mac App Store 付费下载</div>
+              <h3 data-i18n="p1_title">听纪 AuraNote 应用本体</h3>
+              <div class="price-figure">
+                <span class="amount" data-i18n="p1_amount">$1.99</span>
+                <span class="unit" data-i18n="p1_unit">下载即拥有 · 无包月自动续费</span>
+              </div>
+              <ul class="price-list">
+                <li data-i18n="p1_l1"><strong>本机离线与自带密钥（BYOK）</strong> 开箱可用，支持录音、声纹分离与自定义 AI 纪要</li>
+                <li data-i18n="p1_l2"><strong>本机离线转写</strong> 随应用永久解锁，无后续费用、不限时长</li>
+                <li data-i18n="p1_l3"><strong>多说话人自动分离</strong> 与熟人声纹人脉库永久免费可用</li>
+                <li data-i18n="p1_l4"><strong>自带密钥（BYOK）</strong> 语音转写与 AI 纪要永久 0 平台服务费</li>
+                <li data-i18n="p1_l5">支持外部音频导入、行业热词库、点句回听与文稿导出</li>
+              </ul>
+            </div>
+            <div>
+              <a href="https://apps.apple.com/cn/app/id6790763833?mt=12" class="btn-primary js-store-link" style="width:100%" data-i18n="p1_cta">前往 Mac App Store 获取</a>
+            </div>
+          </div>
 
-<script>
-function setLang(lang) {
-  document.querySelectorAll('.lang-content').forEach(el => el.style.display = 'none');
-  document.getElementById(lang).style.display = 'block';
-  document.querySelectorAll('.lang-btn').forEach(el => el.classList.remove('active'));
-  document.getElementById('btn-' + lang).classList.add('active');
-  localStorage.setItem('auranote-lang', lang);
-}
-// Auto-detect browser language
-(function() {
-  var saved = localStorage.getItem('auranote-lang');
-  if (saved) { setLang(saved); return; }
-  var navLang = (navigator.language || navigator.userLanguage || '').toLowerCase();
-  setLang(navLang.startsWith('zh') ? 'zh' : 'en');
-})();
-</script>
+          <div class="price-card">
+            <div>
+              <div class="price-label" data-i18n="p2_label">可选按需补充 · 永不过期</div>
+              <h3 data-i18n="p2_title">官方云端高精 · 时长加油包</h3>
+              <p style="color:var(--muted);font-size:0.92rem;margin:8px 0 16px;" data-i18n="p2_desc">
+                想继续使用官方云端转写，可以按需购买时长包。费用按送去云端识别的片段时长计算。
+              </p>
 
+              <div class="pack-rows">
+                <div class="pack-row">
+                  <div>
+                    <div class="pack-name" data-i18n="pk5_name">5 小时轻量包</div>
+                    <div class="pack-sub" data-i18n="pk5_sub">适合偶尔重要会议与短访谈补充</div>
+                  </div>
+                  <span class="pack-price" data-i18n="pk5_price">¥8 / $3.99</span>
+                </div>
+
+                <div class="pack-row popular">
+                  <div>
+                    <div class="pack-name" data-i18n="pk20_name">20 小时标准包 · 热门之选</div>
+                    <div class="pack-sub" data-i18n="pk20_sub">适合每周例会、客户沟通与项目复盘</div>
+                  </div>
+                  <span class="pack-price" data-i18n="pk20_price">¥28 / $12.99</span>
+                </div>
+
+                <div class="pack-row">
+                  <div>
+                    <div class="pack-name" data-i18n="pk60_name">60 小时专业包 · 单价更省</div>
+                    <div class="pack-sub" data-i18n="pk60_sub">适合密集调研访谈、咨询顾问与长期备存</div>
+                  </div>
+                  <span class="pack-price" data-i18n="pk60_price">¥68 / $34.99</span>
+                </div>
+              </div>
+            </div>
+
+            <div style="font-size:0.82rem;color:var(--muted);" data-i18n="p2_note">
+              注：应用内直接通过 Apple 官方内购安全支付，所有时长余额长期有效、跨版本保留。
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 第六屏：常见问题 -->
+    <section class="section section-surface" id="faq">
+      <div class="wrap">
+        <div class="section-head">
+          <div class="eyebrow" data-i18n="faq_eyebrow">常见问题</div>
+          <h2 data-i18n="faq_title">购买前你可能关心的几件事</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary data-i18n="q1">付费下载之后，如果不购买云端加油包还能一直正常使用吗？</summary>
+            <div class="faq-answer" data-i18n="a1">可以。本机离线转写、声纹分离和自带密钥模式均可永久免费使用。官方云端转写与内置 AI 纪要为可选增值服务，按需购买时长包即可使用，历史已购或既有余额升级后按原有记录保留。</div>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="q2">官方云端高精时长包会按月清零吗？开会没人说话的时候算时长吗？</summary>
+            <div class="faq-answer" data-i18n="a2">时长包长期有效。听纪会在本机检测语音，按发给服务商识别的片段时长计费。片段可含必要的上下文停顿，时长按整秒向上取整。</div>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="q3">我的会议录音和联系人声纹会被上传或保存吗？</summary>
+            <div class="faq-answer" data-i18n="a3">原始录音和声纹保存在 Mac。官方云端转写仅加密发送识别所需的语音片段和你明确配置的自定义热词：中国大陆区由本机直连阿里云百炼（不经过听纪网关）；海外及港澳台区经听纪 padap.cn 网关和 OpenRouter 转发至 Microsoft MAI-Transcribe-2.5，网关不留存您的录音。听纪网关同时处理账户标识、交易验证和时长同步，应用启动时也会查询余额。</div>
+          </details>
+
+          <details class="faq-item">
+            <summary data-i18n="q4">支持哪些 Mac 电脑和系统版本？</summary>
+            <div class="faq-answer" data-i18n="a4">听纪支持搭载 Apple 芯片且运行 macOS 15.5 或更高版本的 Mac。</div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- 底部下载召唤 -->
+    <section class="section" style="padding-bottom: 24px;">
+      <div class="wrap">
+        <div class="closing-cta">
+          <img src="./icon.png" alt="听纪 AuraNote" width="64" height="64">
+          <h2 data-i18n="close_title">下一场会议，把记笔记的事交给听纪</h2>
+          <p data-i18n="close_desc">专心倾听与思考，散会时带走分好发言人的清晰逐字稿与行动清单。</p>
+          <a href="https://apps.apple.com/cn/app/id6790763833?mt=12" class="btn-primary js-store-link" data-i18n="close_cta">在 Mac App Store 下载听纪</a>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-inner">
+      <div>© 2026 Eastlake Studio · <span data-i18n="foot_slogan">听纪 AuraNote for macOS</span></div>
+      <div class="footer-links">
+        <a href="./PRIVACY.html" data-i18n="foot_privacy">隐私政策</a>
+        <a href="mailto:mingh.liu@gmail.com" data-i18n="foot_support">联系支持：mingh.liu@gmail.com</a>
+        <a href="https://padap.cn/" data-i18n="foot_more">Eastlake Studio 更多产品</a>
+      </div>
+    </div>
+  </footer>
+
+  <script>
+    (function () {
+      var STORE_URLS = {
+        zh: 'https://apps.apple.com/cn/app/id6790763833?mt=12',
+        en: 'https://apps.apple.com/us/app/id6790763833?mt=12'
+      };
+
+      var I18N = {
+        zh: {
+          _title: '听纪 AuraNote — Mac 智能会议录音、声纹认领与纪要整理',
+          skip: '跳至正文内容',
+          brand_name: '听纪 AuraNote',
+          brand_platform: '· Mac',
+          nav_features: '核心体验',
+          nav_modes: '三种模式',
+          nav_scenarios: '适用场景',
+          nav_pricing: '价格方案',
+          nav_faq: '常见问题',
+          nav_download: 'Mac App Store 下载',
+          hero_pill_tag: 'macOS 原生效率工具',
+          hero_pill_text: '无包月订阅 · 离线永久用，云端按需充',
+          hero_title: '开完会，<br>纪要和发言人已经分好了。',
+          hero_lead: '专为 Mac 打造的会议录音与声纹纪要工具。自动区分发言人并在本机匹配熟人声音。录音、导入或重新转写时，可以选择官方云端、本机离线或自带密钥。',
+          cta_download: '在 Mac App Store 下载',
+          cta_explore: '查看三种转写模式',
+          hero_fact: '应用下载 $1.99（无自动续费） · 本机离线 + 自带密钥永久可用 · 官方云端转写与 AI 纪要按需充值 · 支持 macOS 15.5 及以上',
+          win_title: '听纪 AuraNote — Q3 产品研发周会',
+          tab_live: '实时分角色转写',
+          tab_review: '点句回听与认领',
+          tab_minutes: '一键结构化纪要',
+          win_engine: '官方云端高精',
+          side_meetings: '近期会议记录',
+          m1_title: 'Q3 产品研发周会',
+          m1_meta: '今天 10:00 · 3 位发言人',
+          m2_title: '华南大客户需求访谈',
+          m2_meta: '昨天 15:30 · 外部录音导入',
+          m3_title: '内网安全闭门评审',
+          m3_meta: '周一 · 本机离线模式',
+          side_contacts: '已记住的熟人声音',
+          c1_name: '陈总监 · 产品',
+          c2_name: '林工 · 研发',
+          c3_name: '苏晴 · 市场',
+          c_matched: '自动识别',
+          live_h3: '正在实时记录 · 自动识别参会人姓名',
+          live_meta: '已持续 24 分 18 秒 · 已识别 3 位熟人声纹',
+          hotword_active: '已启用自定义热词',
+          turn_1: '这次企业版客户最关心的是私有化交付周期，我们需要把核心验收标准在本周五前敲定下来。',
+          turn_2: '后端联调已经跑通了，周四下午可以出一版完整的灰度测试包，性能压测报告我同步发到群里。',
+          turn_3: '太好了，那客户宣讲资料和官网更新我安排在周五上午定稿，下午直接配合销售团队对外同步。',
+          live_foot_left: '支持边录边改 · 也可直接拖入手机或录音笔音频（M4A / MP3 / WAV / FLAC）',
+          live_foot_right: '剩余云端时长：4 小时 52 分',
+          rev_h3: '点击任意一句话，立即跳回那几秒原声核对',
+          rev_meta: '无需从头拖动两小时录音条 · 新参会人只需认领一次，下次开会开口自动署真名',
+          rev_badge: '原声毫秒级定位',
+          claim_text: '发现新发言人声音：将「新发言人 4」一键认领并存入人脉库为 <strong>王敏 · 法务顾问</strong>',
+          claim_btn: '✓ 已记住该声音，后续会议自动匹配',
+          rev_spk: '▶ 正在回放原声 · 王敏（法务顾问）',
+          rev_turn: '合同第七条的数据保密附件我已经补充了双语条款，建议在正式盖章前让对方采购负责人再确认一次。',
+          rev_foot: '人脉声纹档案仅保存在您的 Mac 本机',
+          min_h3: '散乱的一小时讨论，几秒提炼成清晰结论与待办',
+          min_meta: '发言人真实姓名自动带入待办责任人 · 支持一键复制 Markdown 或导出归档',
+          min_badge: '一键复制发群',
+          min_c1_title: '📌 会议核心决议',
+          min_c1_1: '确认企业版私有化交付验收标准于本周五前锁定，不再追加临时需求。',
+          min_c1_2: '后端灰度包定于周四下午发布，市场对外宣讲材料周五同步上线。',
+          min_c1_3: '涉密客户合同统一采用新版双语数据保密附件。',
+          min_c2_title: '✅ 责任人待办清单',
+          min_c2_1: '<strong>林工</strong>：周四 18:00 前交付灰度测试包与压测报告。',
+          min_c2_2: '<strong>苏晴</strong>：周五中午前完成客户宣讲册与官网产品页更新。',
+          min_c2_3: '<strong>王敏</strong>：跟进客户采购负责人确认第七条保密附件。',
+          min_foot_left: '支持完整逐字稿与结构化纪要双视图对照审阅',
+          min_foot_right: '一键导出 TXT / Markdown',
+          feat_eyebrow: '核心体验',
+          feat_title: '把会后一小时的苦力活，缩减到三分钟',
+          feat_sub: '从按下录音或拖入音频的那一刻起，分角色、认熟人、纠术语、列待办全部顺畅衔接。',
+          f1_title: '听声辨人，熟人开口自动署名',
+          f1_desc: '多人讨论自动按声音拆分对话。只需点一次把某段声音认领为“陈总监”，以后每次周会他一开口，逐字稿直接标好真名与职位，告别满屏分不清的“说话人 1、说话人 2”。',
+          f1_t1: '自动区分多位发言人',
+          f1_t2: '本机熟人声纹记忆',
+          f2_title: '现场实时录，外部录音也能拖入即转',
+          f2_desc: '开会时在 Mac 上边录边看实时文字；外出用手机语音备忘录或录音笔录好的长音频，回到电脑前直接拖进窗口，支持 M4A、MP3、WAV、FLAC 等主流格式自动分角色成稿。',
+          f2_t1: '麦克风实时出字',
+          f2_t2: '同主题分段续录',
+          f3_title: '行业热词加持，专业术语不再跑偏',
+          f3_desc: '可管理行业词库，也可添加产品名、客户简称或项目代号。官方云端转写可使用你明确配置的自定义热词来辅助识别。',
+          f3_t1: '预设行业词包',
+          f3_t2: '自定义项目代号与人名',
+          f4_title: '点句回听原声，一键提炼结论与待办',
+          f4_desc: '审阅时点击任意一句话即可精准回放那几秒录音，重要数字和承诺随时复核；校对完成后可一键提炼会议摘要、决议和带负责人的待办事项，直接复制发进工作群。',
+          f4_t1: '点字即播对应原声',
+          f4_t2: '结构化决议与待办导出',
+          modes_eyebrow: '三模自由切换',
+          modes_title: '既要大模型的高准确率，也要离线保密的安全感',
+          modes_sub: '录音、导入或重新转写时，为这次操作选择合适的引擎。',
+          m_cloud_badge: '无需自备账号或密钥',
+          m_cloud_title: '官方云端高精模式',
+          m_cloud_desc: '主动选择官方云端并确认服务商授权后即可使用。中国大陆区直连阿里云百炼，海外及港澳台经 padap.cn 与 OpenRouter 调用 Microsoft MAI-Transcribe-2.5。',
+          m_cloud_p1: '国内直连阿里云百炼、海外直连 OpenRouter，按需购买时长包即用（同步支持官方 AI 纪要）',
+          m_cloud_p2: '本机检测语音，按送去识别的片段时长计费',
+          m_cloud_p3: '可选加时包长期有效，原始录音与声纹全程留在 Mac 本机',
+          m_local_badge: '端侧识别 · 会议音频留在本机',
+          m_local_title: '本机离线模式',
+          m_local_desc: '录音、分辨发言人和生成逐字稿均在 Mac 上完成。首次选用某种识别语言时，macOS 可能需要联网下载 Apple 语音资源。',
+          m_local_p1: '下载应用后永久免费、不限录音与转写时长',
+          m_local_p2: '本机识别不上传会议音频和转写文本',
+          m_local_p3: '准备好所需语言资源后，可在断网时录音和转写',
+          m_byok_badge: '高频进阶 · 0 平台附加费',
+          m_byok_title: '自带密钥模式（BYOK）',
+          m_byok_desc: '如果你手头已有阿里云百炼、Google Gemini、OpenAI 或 OpenRouter 等平台密钥，填入即可直接调用转写与 AI 智能纪要总结。',
+          m_byok_p1: '听纪不抽成、不额外收费，仅消耗你自有账号额度',
+          m_byok_p2: '使用 macOS 系统钥匙串管理 API 密钥',
+          m_byok_p3: '自由选用你偏好的云端大模型生成深度会议纪要',
+          sc_eyebrow: '适用场景',
+          sc_title: '无论日常周会还是两小时深度访谈，都能稳稳接住',
+          sc_sub: '为高频沟通的职场人、咨询顾问、研究者与内容创作者量身打磨。',
+          s1_title: '团队周会与项目评审',
+          s1_desc: '自动认出产品、研发、测试各自说了什么，谁拍的板、谁领的任务一目了然，散会即可把待办发进群。',
+          s2_title: '客户访谈与咨询尽调',
+          s2_desc: '把外出用手机录下的长访谈拖入 Mac 自动区分主客问答，写报告时点选原句秒回原声核实，不漏关键诉求。',
+          s3_title: '保密会议与法务沟通',
+          s3_desc: '涉及未公开的财务、法务或研发议题时，可以选择本机离线转写，让录音和逐字稿留在 Mac。提前准备好所需的 Apple 语音资源，即可断网识别。',
+          s4_title: '行业讲座与跨语种研讨',
+          s4_desc: '提前勾选专业领域热词，面对中英夹杂的技术分享、学术讨论或培训课程也能准确还原核心观点。',
+          pr_eyebrow: '透明定价',
+          pr_title: '拒绝月月自动扣费，本地永久用、云端按量算',
+          pr_sub: '付费下载后即可永久使用本机离线和自带密钥模式；官方云端转写与内置 AI 纪要共用时长包，按需购买、永不过期。',
+          p1_label: 'Mac App Store 付费下载',
+          p1_title: '听纪 AuraNote 应用本体',
+          p1_amount: '$1.99',
+          p1_unit: '下载即拥有 · 无包月自动续费',
+          p1_l1: '<strong>本机离线与自带密钥（BYOK）</strong> 开箱可用，支持录音、声纹分离与自定义 AI 纪要',
+          p1_l2: '<strong>本机离线转写</strong> 随应用永久解锁，无后续费用、不限时长',
+          p1_l3: '<strong>多说话人自动分离</strong> 与熟人声纹人脉库永久免费可用',
+          p1_l4: '<strong>自带密钥（BYOK）</strong> 语音转写与 AI 纪要永久 0 平台服务费',
+          p1_l5: '支持外部音频导入、行业热词库、点句回听与文稿导出',
+          p1_cta: '前往 Mac App Store 获取',
+          p2_label: '可选按需补充 · 永不过期',
+          p2_title: '官方云端高精 · 时长加油包',
+          p2_desc: '想继续使用官方云端转写，可以按需购买时长包。费用按送去云端识别的片段时长计算。',
+          pk5_name: '5 小时轻量包',
+          pk5_sub: '适合偶尔重要会议与短访谈补充',
+          pk5_price: '¥8 / $3.99',
+          pk20_name: '20 小时标准包 · 热门之选',
+          pk20_sub: '适合每周例会、客户沟通与项目复盘',
+          pk20_price: '¥28 / $12.99',
+          pk60_name: '60 小时专业包 · 单价更省',
+          pk60_sub: '适合密集调研访谈、咨询顾问与长期备存',
+          pk60_price: '¥68 / $34.99',
+          p2_note: '注：应用内直接通过 Apple 官方内购安全支付，所有时长余额长期有效、跨版本保留。',
+          faq_eyebrow: '常见问题',
+          faq_title: '购买前你可能关心的几件事',
+          q1: '付费下载之后，如果不购买云端加油包还能一直正常使用吗？',
+          a1: '可以。本机离线转写、声纹分离和自带密钥模式均可永久免费使用。官方云端转写与内置 AI 纪要为可选增值服务，按需购买时长包即可使用，历史已购或既有余额升级后按原有记录保留。',
+          q2: '官方云端高精时长包会按月清零吗？开会没人说话的时候算时长吗？',
+          a2: '时长包长期有效。听纪会在本机检测语音，按发给服务商识别的片段时长计费。片段可含必要的上下文停顿，时长按整秒向上取整。',
+          q3: '我的会议录音和联系人声纹会被上传或保存吗？',
+          a3: '原始录音和声纹保存在 Mac。官方云端转写仅加密发送识别所需的语音片段和你明确配置的自定义热词：中国大陆区由本机直连阿里云百炼（不经过听纪网关）；海外及港澳台区经听纪 padap.cn 网关和 OpenRouter 转发至 Microsoft MAI-Transcribe-2.5，网关不留存您的录音。听纪网关同时处理账户标识、交易验证和时长同步，应用启动时也会查询余额。',
+          q4: '支持哪些 Mac 电脑和系统版本？',
+          a4: '听纪支持搭载 Apple 芯片且运行 macOS 15.5 或更高版本的 Mac。',
+          close_title: '下一场会议，把记笔记的事交给听纪',
+          close_desc: '专心倾听与思考，散会时带走分好发言人的清晰逐字稿与行动清单。',
+          close_cta: '在 Mac App Store 下载听纪',
+          foot_slogan: '听纪 AuraNote for macOS',
+          foot_privacy: '隐私政策',
+          foot_support: '联系支持：mingh.liu@gmail.com',
+          foot_more: 'Eastlake Studio 更多产品'
+        },
+        en: {
+          _title: 'AuraNote for Mac — Speaker-Aware Meeting Recorder & Smart Minutes',
+          skip: 'Skip to main content',
+          brand_name: 'AuraNote',
+          brand_platform: '· Mac',
+          nav_features: 'Features',
+          nav_modes: '3 Modes',
+          nav_scenarios: 'Use Cases',
+          nav_pricing: 'Pricing',
+          nav_faq: 'FAQ',
+          nav_download: 'Download on Mac App Store',
+          hero_pill_tag: 'Native macOS Productivity',
+          hero_pill_text: 'No Monthly Subscription · Offline Forever, Cloud Pay-As-You-Go',
+          hero_title: 'Walk out of your meeting with speaker-labeled minutes ready.',
+          hero_lead: 'Record meetings, recognize familiar voices on your Mac, and turn discussions into action items. Choose Official Cloud, On-Device Offline, or Bring Your Own Key when recording, importing, or retranscribing.',
+          cta_download: 'Download on the Mac App Store',
+          cta_explore: 'Compare 3 Transcription Modes',
+          hero_fact: '$1.99 paid download (no auto-renewal) · On-Device Offline & BYOK forever · Pay-as-you-go Official Cloud & AI Minutes · macOS 15.5 or later',
+          win_title: 'AuraNote — Q3 Product Weekly',
+          tab_live: 'Live Speaker Transcript',
+          tab_review: 'Tap-to-Replay & Voice ID',
+          tab_minutes: 'Structured Minutes',
+          win_engine: 'Official Cloud AI',
+          side_meetings: 'Recent Meetings',
+          m1_title: 'Q3 Product Weekly',
+          m1_meta: 'Today 10:00 · 3 speakers',
+          m2_title: 'Enterprise Discovery Call',
+          m2_meta: 'Yesterday · Imported audio',
+          m3_title: 'Internal Security Review',
+          m3_meta: 'Mon · On-Device Offline Mode',
+          side_contacts: 'Recognized Voices',
+          c1_name: 'David Chen · Product',
+          c2_name: 'Lin · Engineering',
+          c3_name: ' Claire Su · Marketing',
+          c_matched: 'Matched',
+          live_h3: 'Live Recording · Familiar Speakers Labeled Automatically',
+          live_meta: '24m 18s elapsed · 3 known voices matched',
+          hotword_active: 'Custom hotwords enabled',
+          turn_1: 'Our enterprise customer cares most about the private deployment timeline. Let’s lock the acceptance checklist before Friday.',
+          turn_2: 'Backend integration tests are green. We can ship the staging build Thursday afternoon and share the benchmark report right after.',
+          turn_3: 'Great — I will finalize the customer deck and website copy Friday morning so sales can send everything out that afternoon.',
+          live_foot_left: 'Edit live while recording, or drag in M4A / MP3 / WAV / FLAC recordings from your phone',
+          live_foot_right: 'Complimentary Cloud balance left: 1h 52m',
+          rev_h3: 'Click any sentence to replay that exact moment',
+          rev_meta: 'No more scrubbing through 2-hour timelines · Label a voice once and AuraNote remembers them next time',
+          rev_badge: 'Instant Audio Seek',
+          claim_text: 'New voice detected: Save "Speaker 4" to your local Voice Directory as <strong>Maya Wang · Legal Counsel</strong>',
+          claim_btn: '✓ Voice saved for future meetings',
+          rev_spk: '▶ Replaying Audio · Maya Wang (Legal)',
+          rev_turn: 'I added the bilingual confidentiality addendum to Clause 7. Please have their procurement lead sign off before stamping.',
+          rev_foot: 'Your Voice Directory stays 100% private on your Mac',
+          min_h3: 'Turn an hour of discussion into decisions and action items',
+          min_meta: 'Real speaker names carry straight into action owners · Copy as Markdown in one click',
+          min_badge: '1-Click Copy & Export',
+          min_c1_title: '📌 Key Decisions',
+          min_c1_1: 'Lock enterprise private-deployment acceptance criteria by Friday with no scope creep.',
+          min_c1_2: 'Ship staging build Thursday afternoon; publish updated customer collateral on Friday.',
+          min_c1_3: 'Adopt the new bilingual data-confidentiality addendum for all enterprise contracts.',
+          min_c2_title: '✅ Action Items',
+          min_c2_1: '<strong>Lin</strong>: Deliver staging build and load-test report by Thursday 6:00 PM.',
+          min_c2_2: '<strong>Claire Su</strong>: Finalize customer pitch deck and landing page updates by Friday noon.',
+          min_c2_3: '<strong>Maya Wang</strong>: Confirm Clause 7 addendum with client procurement lead.',
+          min_foot_left: 'Review structured minutes side-by-side with the verbatim transcript',
+          min_foot_right: 'Export TXT / Markdown',
+          feat_eyebrow: 'Why AuraNote',
+          feat_title: 'Turn an hour of post-meeting cleanup into three minutes',
+          feat_sub: 'From hitting record or dropping in a voice memo to sharing clean, owner-assigned action items.',
+          f1_title: 'Recognizes Who Said What — And Remembers Familiar Voices',
+          f1_desc: 'Multi-person conversations are separated by voice automatically. Assign a voice to "David Chen" once, and every time he speaks in future meetings, his real name appears right away.',
+          f1_t1: 'Automatic Multi-Speaker Split',
+          f1_t2: 'Local Voice Directory',
+          f2_title: 'Record Live on Mac, or Drag In Phone Recordings',
+          f2_desc: 'Watch live captions unfold during desk meetings, or drop in M4A, MP3, WAV, and FLAC recordings captured on your iPhone or handheld recorder for automatic speaker-labeled transcripts.',
+          f2_t1: 'Live Mic Captions',
+          f2_t2: 'Multi-Session Continuation',
+          f3_title: 'Custom Vocabulary Keeps Jargon & Names Accurate',
+          f3_desc: 'Manage industry word lists or add your own product names, acronyms, and project names. Official Cloud can use the custom hotwords you explicitly configure as recognition hints.',
+          f3_t1: 'Industry Presets',
+          f3_t2: 'Custom Acronyms & Names',
+          f4_title: 'Tap Any Line to Replay Audio & Extract Action Items',
+          f4_desc: 'Unsure about a number or commitment? Click any sentence to jump straight to that timestamp in the audio, then generate structured summaries and action lists ready to share.',
+          f4_t1: 'Sentence-Level Audio Replay',
+          f4_t2: 'Structured Decisions & Tasks',
+          modes_eyebrow: 'Three Flexible Modes',
+          modes_title: 'Flagship Cloud Accuracy When You Want It. Total Offline Privacy When You Need It.',
+          modes_sub: 'Choose an engine for each recording, import, or retranscription.',
+          m_cloud_badge: 'No Provider Account or API Key Required',
+          m_cloud_title: 'Official Cloud High-Accuracy',
+          m_cloud_desc: 'Select Official Cloud and agree to the provider disclosure to get started. Mainland China connects directly to Alibaba Cloud Bailian; other storefronts connect directly to OpenRouter (Microsoft MAI-Transcribe-2.5) via short-lived keys.',
+          m_cloud_p1: 'Direct TLS connection to Bailian / OpenRouter with pay-as-you-go time packs (also powers Official AI Minutes)',
+          m_cloud_p2: 'Speech is detected on your Mac and billed by the duration of slices sent for recognition',
+          m_cloud_p3: 'Optional top-up packs do not expire. Full recordings and voiceprints stay on your Mac.',
+          m_local_badge: 'On-Device Recognition · Audio Stays on Your Mac',
+          m_local_title: 'On-Device Offline Mode',
+          m_local_desc: 'Recording, speaker separation, and transcription happen on your Mac. macOS may need to download Apple speech assets when you first use a language.',
+          m_local_p1: 'Unlimited free offline transcription forever after purchase',
+          m_local_p2: 'On-device recognition keeps meeting audio and transcript text on your Mac',
+          m_local_p3: 'Record and transcribe offline once the required speech assets are available',
+          m_byok_badge: 'Power Users · $0 Platform Markup',
+          m_byok_title: 'Bring Your Own Key (BYOK)',
+          m_byok_desc: 'Already have an API key from Google Gemini, OpenAI, OpenRouter, or Alibaba Bailian? Plug it in for direct transcription and AI meeting summaries with zero surcharge.',
+          m_byok_p1: 'Zero platform fee from AuraNote — pay only your provider',
+          m_byok_p2: 'API keys are managed through macOS Keychain',
+          m_byok_p3: 'Pick your preferred cloud model for tailored meeting summaries',
+          sc_eyebrow: 'Built For Real Work',
+          sc_title: 'Ready for quick standups and two-hour deep-dive interviews alike',
+          sc_sub: 'Crafted for product teams, consultants, lawyers, researchers, and creators on Mac.',
+          s1_title: 'Team Weeklies & Design Reviews',
+          s1_desc: 'See clearly what product, engineering, and design agreed on — and send out owner-tagged action items right as the call ends.',
+          s2_title: 'Client Interviews & Consulting',
+          s2_desc: 'Drop field recordings into your Mac to separate interviewer and client turns, then tap key quotes to verify exact wording.',
+          s3_title: 'Confidential & Executive Sessions',
+          s3_desc: 'For confidential legal, financial, or R&D discussions, choose On-Device Offline to keep recordings and transcripts on your Mac. Prepare the Apple speech assets in advance for use without a connection.',
+          s4_title: 'Lectures & Bilingual Seminars',
+          s4_desc: 'Pair custom terminology lists with Cloud AI to capture mixed-language talks and domain-heavy workshops cleanly.',
+          pr_eyebrow: 'Honest Pricing',
+          pr_title: 'No recurring monthly fees. Local modes forever, Cloud AI pay-as-you-go.',
+          pr_sub: 'The paid app includes On-Device Offline and Bring Your Own Key forever. Official Cloud transcription and built-in AI minutes share optional pay-as-you-go time packs that never expire.',
+          p1_label: 'Mac App Store Paid Download',
+          p1_title: 'AuraNote Mac App',
+          p1_amount: '$1.99',
+          p1_unit: 'Paid download · No monthly auto-renewal',
+          p1_l1: '<strong>On-Device Offline & BYOK</strong> included out of the box with speaker separation and custom AI minutes',
+          p1_l2: '<strong>Unlimited On-Device Offline</strong> transcription unlocked forever',
+          p1_l3: '<strong>Multi-speaker separation</strong> & local Voice Directory included',
+          p1_l4: '<strong>Free unlimited BYOK mode</strong> ($0 platform markup for speech & AI minutes)',
+          p1_l5: 'Audio file import, custom vocabulary, tap-to-replay, and Markdown export',
+          p1_cta: 'Get AuraNote on Mac App Store',
+          p2_label: 'Optional Top-Ups · Never Expire',
+          p2_title: 'Official Cloud Time Packs',
+          p2_desc: 'Top up whenever you want more Official Cloud transcription. Usage is based on the duration of slices sent for cloud recognition.',
+          pk5_name: '5-Hour Starter Pack',
+          pk5_sub: 'Great for occasional key meetings and short interviews',
+          pk5_price: '$3.99 / ¥8',
+          pk20_name: '20-Hour Standard Pack · Most Popular',
+          pk20_sub: 'Ideal for weekly team syncs, client calls, and project reviews',
+          pk20_price: '$12.99 / ¥28',
+          pk60_name: '60-Hour Pro Pack · Best Value',
+          pk60_sub: 'Built for intensive research interviews, consulting, and lectures',
+          pk60_price: '$34.99 / ¥68',
+          p2_note: 'Purchased securely via Apple In-App Purchase. Remaining seconds never expire across updates.',
+          faq_eyebrow: 'FAQ',
+          faq_title: 'Common questions before you download',
+          q1: 'Can I keep using AuraNote forever without buying any Cloud Time Packs?',
+          a1: 'Yes. On-Device Offline transcription, speaker separation, and Bring Your Own Key remain available forever. Official Cloud transcription and built-in AI minutes are optional pay-as-you-go time packs, and existing balances carry over when you update.',
+          q2: 'Do Cloud Time Packs expire each month, and does silence count against my balance?',
+          a2: 'Time packs do not expire. AuraNote detects speech on your Mac and meters the duration of slices sent for recognition, rounded up to whole seconds. Slices can include brief pauses for context.',
+          q3: 'Are my audio recordings or speaker voiceprints stored on your servers?',
+          a3: 'Original recordings and voiceprints stay on your Mac. Official Cloud sends only speech slices and custom hotwords you explicitly configured over TLS: Mainland China connects directly to Alibaba Cloud Bailian (bypassing the AuraNote gateway), while other storefronts forward requests via padap.cn and OpenRouter to Microsoft MAI-Transcribe-2.5 without storing your audio. The AuraNote gateway also handles account identifiers, transaction validation, and time balances, including a balance check on launch.',
+          q4: 'Which Macs and macOS versions are supported?',
+          a4: 'AuraNote requires a Mac with Apple silicon running macOS 15.5 or later.',
+          close_title: 'Let AuraNote take the notes in your next meeting',
+          close_desc: 'Stay focused on the conversation and walk away with speaker-labeled transcripts and clear action items.',
+          close_cta: 'Download AuraNote on Mac App Store',
+          foot_slogan: 'AuraNote for macOS',
+          foot_privacy: 'Privacy Policy',
+          foot_support: 'Support: mingh.liu@gmail.com',
+          foot_more: 'More from Eastlake Studio'
+        }
+      };
+
+      var HTML_KEYS = { hero_title: 1, claim_text: 1, min_c2_1: 1, min_c2_2: 1, min_c2_3: 1, p1_l1: 1, p1_l2: 1, p1_l3: 1, p1_l4: 1 };
+
+      window.setAuraLang = function (lang) {
+        var code = lang === 'en' ? 'en' : 'zh';
+        var dict = I18N[code];
+        document.documentElement.lang = code === 'zh' ? 'zh-CN' : 'en';
+        document.title = dict._title;
+
+        var nodes = document.querySelectorAll('[data-i18n]');
+        for (var i = 0; i < nodes.length; i++) {
+          var key = nodes[i].getAttribute('data-i18n');
+          if (dict[key] !== undefined) {
+            if (HTML_KEYS[key]) {
+              nodes[i].innerHTML = dict[key];
+            } else {
+              nodes[i].textContent = dict[key];
+            }
+          }
+        }
+
+        var privacyLink = document.querySelector('[data-i18n="foot_privacy"]');
+        privacyLink.setAttribute('href', code === 'en' ? './PRIVACY.html#english' : './PRIVACY.html');
+
+        var links = document.querySelectorAll('.js-store-link');
+        for (var j = 0; j < links.length; j++) {
+          links[j].setAttribute('href', STORE_URLS[code]);
+        }
+
+        document.getElementById('btn-zh').setAttribute('aria-pressed', code === 'zh' ? 'true' : 'false');
+        document.getElementById('btn-en').setAttribute('aria-pressed', code === 'en' ? 'true' : 'false');
+        try { localStorage.setItem('auranote-lang', code); } catch (_) {}
+      };
+
+      var TAB_IDS = ['live', 'review', 'minutes'];
+      window.selectPreviewTab = function (activeId, moveFocus) {
+        for (var i = 0; i < TAB_IDS.length; i++) {
+          var id = TAB_IDS[i];
+          var tab = document.getElementById('tab-' + id);
+          var panel = document.getElementById('panel-' + id);
+          var selected = id === activeId;
+          tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+          tab.setAttribute('tabindex', selected ? '0' : '-1');
+          if (selected) {
+            panel.removeAttribute('hidden');
+            if (moveFocus) tab.focus();
+          } else {
+            panel.setAttribute('hidden', '');
+          }
+        }
+      };
+
+      var tablist = document.querySelector('[role="tablist"]');
+      if (tablist) {
+        tablist.addEventListener('keydown', function (e) {
+          if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+          e.preventDefault();
+          var current = 0;
+          for (var i = 0; i < TAB_IDS.length; i++) {
+            if (document.getElementById('tab-' + TAB_IDS[i]).getAttribute('aria-selected') === 'true') {
+              current = i;
+              break;
+            }
+          }
+          var next = e.key === 'ArrowRight'
+            ? (current + 1) % TAB_IDS.length
+            : (current - 1 + TAB_IDS.length) % TAB_IDS.length;
+          window.selectPreviewTab(TAB_IDS[next], true);
+        });
+      }
+
+      var params = new URLSearchParams(window.location.search);
+      var urlLang = params.get('lang');
+      var savedLang = null;
+      try { savedLang = localStorage.getItem('auranote-lang'); } catch (_) {}
+      var navLang = (navigator.language || '').toLowerCase();
+      var initial = urlLang === 'en' || urlLang === 'zh'
+        ? urlLang
+        : (savedLang || (navLang.indexOf('zh') === 0 ? 'zh' : 'en'));
+      if (initial === 'en') {
+        window.setAuraLang('en');
+      }
+    })();
+  </script>
 </body>
 </html>

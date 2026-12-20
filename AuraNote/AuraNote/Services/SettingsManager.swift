@@ -1,6 +1,11 @@
 import Foundation
 import Observation
 
+enum OfflineDiarizationEngine: String {
+    case classic
+    case community1
+}
+
 @Observable
 final class SettingsManager {
     static let shared = SettingsManager()
@@ -10,7 +15,21 @@ final class SettingsManager {
     static let localModelStatusDidChangeNotification = Notification.Name("AuraNoteLocalModelStatusDidChange")
     static let proxyDidChangeNotification = Notification.Name("AuraNoteProxyDidChange")
     
-    var defaults: UserDefaults = .standard
+    var defaults: UserDefaults = .standard {
+        didSet {
+            observationTick &+= 1
+        }
+    }
+
+    /// 驱动 UserDefaults 计算属性在 SwiftUI `@Observable` 下实时刷新的追踪版本号
+    private var observationTick: UInt64 = 0
+
+    /// 控制「官方云端高精转写」首次使用隐私知情确认弹窗
+    var showOfficialCloudConsentSheet: Bool = false
+    @ObservationIgnored
+    var pendingOfficialCloudConsentAction: (() -> Void)? = nil
+    @ObservationIgnored
+    var pendingOfficialCloudFallbackLocalAction: (() -> Void)? = nil
     
     var llmURL: String = ""
     var llmToken: String = ""
@@ -40,6 +59,18 @@ final class SettingsManager {
     var selectedVoice: String = "openai/whisper-large-v3-turbo"
     
     // MARK: - 音频与算法参数（系统配置栏可调）
+
+    var offlineDiarizationEngine: OfflineDiarizationEngine {
+        get {
+            _ = observationTick
+            return defaults.string(forKey: "offline_diarization_engine")
+                .flatMap(OfflineDiarizationEngine.init(rawValue:)) ?? .community1
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: "offline_diarization_engine")
+            observationTick &+= 1
+        }
+    }
     
     /// 静音振幅阈值 (RMS)，低于此值视为无声。范围 0.0~0.1
     var silenceThreshold: Float = 0.02 {
@@ -210,53 +241,177 @@ final class SettingsManager {
     
     /// 是否使用 FunASR 替代 Whisper（默认 true，模型下载后自动生效）
     var useFunASR: Bool {
-        get { defaults.object(forKey: "algo_use_funasr") as? Bool ?? true }
-        set { defaults.set(newValue, forKey: "algo_use_funasr") }
+        get {
+            _ = observationTick
+            return defaults.object(forKey: "algo_use_funasr") as? Bool ?? true
+        }
+        set {
+            defaults.set(newValue, forKey: "algo_use_funasr")
+            observationTick &+= 1
+        }
     }
-    /// 语音转写引擎类型偏好（若本地 FunASR 模型未下载或已清理，自动推荐/回退至云端大模型）
+    /// Apple 原生端侧语音识别语言（默认 zh-Hans，支持中英混说）
+    var appleSpeechLocale: String {
+        get {
+            _ = observationTick
+            return defaults.string(forKey: "apple_speech_locale") ?? "zh-Hans"
+        }
+        set {
+            defaults.set(newValue, forKey: "apple_speech_locale")
+            observationTick &+= 1
+            NotificationCenter.default.post(name: Self.settingsDidChangeNotification, object: nil)
+        }
+    }
+
+    /// Default for a new meeting. Only successfully started sessions update this choice.
+    var sessionTranscriptionEngine: TranscriptionEngineType {
+        get {
+            _ = observationTick
+            guard let raw = defaults.string(forKey: "last_used_session_transcription_engine"),
+                  let engine = TranscriptionEngineType(rawValue: raw) else { return transcriptionEngine }
+            return engine
+        }
+        set {
+            defaults.set(newValue.rawValue, forKey: "last_used_session_transcription_engine")
+            observationTick &+= 1
+        }
+    }
+
+    /// 新用户从本机转写开始。已有偏好和上次成功使用的引擎仍按原有顺序生效。
     var transcriptionEngine: TranscriptionEngineType {
         get {
-            if let raw = defaults.string(forKey: "transcription_engine"),
-               let type = TranscriptionEngineType(rawValue: raw) {
-                // 若用户原选了本地引擎，但本地模型文件已被清理/不存在，且云端就绪，自适应回退到云端
-                if type == .localFunASR && !isFunASROfflineAvailable && TranscriptionEngineCoordinator.shared.isCloudTranscriptionReady {
+            _ = observationTick
+            if let raw = defaults.string(forKey: "transcription_engine") {
+                if raw == "byok_cloud" {
                     return .cloudModel
                 }
-                return type
+                if raw == "local_apple_speech" {
+                    return .localFunASR
+                }
+                if let type = TranscriptionEngineType(rawValue: raw) {
+                    return type
+                }
             }
-            if TranscriptionEngineCoordinator.shared.isCloudTranscriptionReady || !isFunASROfflineAvailable {
-                return .cloudModel
-            }
-            return .localFunASR
+            // 兼容早期已配置自带密钥、尚未单独保存引擎偏好的用户。
+            return TranscriptionEngineCoordinator.shared.isCloudTranscriptionReady ? .cloudModel : .localFunASR
         }
         set {
             defaults.set(newValue.rawValue, forKey: "transcription_engine")
+            observationTick &+= 1
             NotificationCenter.default.post(name: Self.engineDidChangeNotification, object: nil)
             NotificationCenter.default.post(name: Self.settingsDidChangeNotification, object: nil)
         }
     }
-    /// 选定的云端语音转写专用模型 ID（若为空则跟随通用模型）
-    var cloudTranscriptionModelId: String {
-        get {
-            defaults.string(forKey: "cloud_transcription_model_id") ?? ""
-        }
-        set {
-            defaults.set(newValue, forKey: "cloud_transcription_model_id")
+
+    // MARK: - 官方云端语音服务隐私知情同意（按具体云厂商独立记录）
+
+    private func consentDefaultsKey(for provider: OfficialCloudProvider) -> String {
+        "official_cloud_privacy_consent_\(provider.rawValue)"
+    }
+
+    /// 查询用户是否已明确同意向指定官方云语音厂商发送有效语音切片
+    func hasOfficialCloudPrivacyConsent(
+        for provider: OfficialCloudProvider = AuraNoteRegionRouter.shared.activeOfficialProvider
+    ) -> Bool {
+        _ = observationTick
+        return defaults.bool(forKey: consentDefaultsKey(for: provider))
+    }
+
+    /// 记录或撤回用户对指定官方云语音厂商的数据传输授权
+    func setOfficialCloudPrivacyConsent(
+        _ granted: Bool,
+        for provider: OfficialCloudProvider = AuraNoteRegionRouter.shared.activeOfficialProvider
+    ) {
+        defaults.set(granted, forKey: consentDefaultsKey(for: provider))
+        observationTick &+= 1
+        NotificationCenter.default.post(name: Self.settingsDidChangeNotification, object: nil)
+    }
+
+    /// 当前区域匹配的官方云端语音厂商是否已完成隐私授权
+    var isActiveOfficialCloudConsented: Bool {
+        hasOfficialCloudPrivacyConsent(for: AuraNoteRegionRouter.shared.activeOfficialProvider)
+    }
+
+    /// 请求官方云端隐私知情确认；若已授权则立即执行 `onGranted`，否则弹出确认面板
+    @MainActor
+    func ensureOfficialCloudConsent(
+        provider: OfficialCloudProvider = AuraNoteRegionRouter.shared.activeOfficialProvider,
+        onGranted: @escaping () -> Void,
+        onSwitchToLocalOffline: (() -> Void)? = nil
+    ) {
+        if hasOfficialCloudPrivacyConsent(for: provider) {
+            onGranted()
+        } else {
+            pendingOfficialCloudConsentAction = onGranted
+            pendingOfficialCloudFallbackLocalAction = onSwitchToLocalOffline
+            showOfficialCloudConsentSheet = true
         }
     }
-    /// 是否启用调试模式（会议中显示调试按钮）
+
+    private static let cloudTranscriptionModelDefaultsKey = "cloud_transcription_model_id"
+
+    var hasCloudTranscriptionModelSelection: Bool {
+        _ = observationTick
+        return defaults.object(forKey: Self.cloudTranscriptionModelDefaultsKey) != nil
+    }
+
+    /// 自带密钥转写的模型 ID。空字符串表示未选择模型。
+    var cloudTranscriptionModelId: String {
+        get {
+            _ = observationTick
+            return defaults.string(forKey: Self.cloudTranscriptionModelDefaultsKey) ?? ""
+        }
+        set {
+            guard defaults.string(forKey: Self.cloudTranscriptionModelDefaultsKey) != newValue else { return }
+            defaults.set(newValue, forKey: Self.cloudTranscriptionModelDefaultsKey)
+            observationTick &+= 1
+            NotificationCenter.default.post(name: CloudModelManager.modelSelectionDidChangeNotification, object: nil)
+        }
+    }
+    /// 仅 Debug 构建开放调试开关；Release / TestFlight 正式版彻底关闭
+    static func isDebugOptionAvailable(isDebugBuild: Bool) -> Bool {
+        isDebugBuild
+    }
+
+    static var isDebugBuildEnabled: Bool {
+        #if DEBUG
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// 是否启用调试模式（会议中显示调试按钮；Release 构建恒为 false）
     var showDebug: Bool {
-        get { defaults.object(forKey: "show_debug") as? Bool ?? false }
-        set { defaults.set(newValue, forKey: "show_debug") }
+        get {
+            _ = observationTick
+            guard Self.isDebugOptionAvailable(isDebugBuild: Self.isDebugBuildEnabled) else {
+                return false
+            }
+            return defaults.object(forKey: "show_debug") as? Bool ?? false
+        }
+        set {
+            guard Self.isDebugOptionAvailable(isDebugBuild: Self.isDebugBuildEnabled) else {
+                defaults.set(false, forKey: "show_debug")
+                observationTick &+= 1
+                return
+            }
+            defaults.set(newValue, forKey: "show_debug")
+            observationTick &+= 1
+        }
     }
 
     // MARK: - 网络代理设置
 
     /// 是否启用自定义网络代理
     var isCustomProxyEnabled: Bool {
-        get { defaults.bool(forKey: "network_custom_proxy_enabled") }
+        get {
+            _ = observationTick
+            return defaults.bool(forKey: "network_custom_proxy_enabled")
+        }
         set {
             defaults.set(newValue, forKey: "network_custom_proxy_enabled")
+            observationTick &+= 1
             NotificationCenter.default.post(name: Self.proxyDidChangeNotification, object: nil)
             NotificationCenter.default.post(name: Self.settingsDidChangeNotification, object: nil)
             Task {
@@ -268,9 +423,13 @@ final class SettingsManager {
 
     /// 自定义网络代理地址（如 http://127.0.0.1:7890、socks5://127.0.0.1:7890）
     var customProxyURL: String {
-        get { defaults.string(forKey: "network_custom_proxy_url") ?? "http://127.0.0.1:7890" }
+        get {
+            _ = observationTick
+            return defaults.string(forKey: "network_custom_proxy_url") ?? "http://127.0.0.1:7890"
+        }
         set {
             defaults.set(newValue, forKey: "network_custom_proxy_url")
+            observationTick &+= 1
             NotificationCenter.default.post(name: Self.proxyDidChangeNotification, object: nil)
             NotificationCenter.default.post(name: Self.settingsDidChangeNotification, object: nil)
             Task {
@@ -329,11 +488,13 @@ final class SettingsManager {
         modelDownloadStates.first { $0.value.isDownloading }?.key ?? ""
     }
     
-    /// 当前选中的转写引擎是否已准备就绪可用
+    /// 当前选中的转写引擎是否已准备就绪可用（Apple 原生端侧引擎 0 MB 免下载随时可用）
     var isCurrentEngineReady: Bool {
         switch transcriptionEngine {
+        case .officialCloud:
+            return true
         case .localFunASR:
-            return isFunASROfflineAvailable
+            return true
         case .cloudModel:
             return TranscriptionEngineCoordinator.shared.isCloudTranscriptionReady
         }
@@ -477,22 +638,26 @@ final class SettingsManager {
         NotificationCenter.default.post(name: Self.settingsDidChangeNotification, object: nil)
     }
 
-    /// 彻底清理本地所有已下载的 ASR 离线模型文件（释放磁盘空间，重置本地状态）
+    private static let legacyModelFolders = ["funasr", "argmaxinc"]
+
+    private var cachedModelsDirectory: URL {
+        URL(fileURLWithPath: modelPath, isDirectory: true).appendingPathComponent("models", isDirectory: true)
+    }
+
+    /// 清理旧版下载的 ASR 模型文件并重置本地状态。
     func removeAllLocalASRModels() {
         let fm = FileManager.default
-        let funasrRoot = modelPath + "/models/funasr"
-        if fm.fileExists(atPath: funasrRoot) {
-            try? fm.removeItem(atPath: funasrRoot)
-            AppLog.info("[Settings] Removed all local FunASR models from \(funasrRoot)")
-        }
-        let whisperkitRoot = modelPath + "/models/argmaxinc"
-        if fm.fileExists(atPath: whisperkitRoot) {
-            try? fm.removeItem(atPath: whisperkitRoot)
-            AppLog.info("[Settings] Removed all local WhisperKit models from \(whisperkitRoot)")
+        for name in Self.legacyModelFolders {
+            let directory = cachedModelsDirectory.appendingPathComponent(name, isDirectory: true)
+            guard fm.fileExists(atPath: directory.path) else { continue }
+            do {
+                try fm.removeItem(at: directory)
+                AppLog.info("[Settings] Removed legacy model cache: \(name)")
+            } catch {
+                AppLog.warn("[Settings] Legacy model cache cleanup failed for \(name): \(error.localizedDescription)")
+            }
         }
         modelDownloadStates = [:]
-        // 清理本地模型后，自动将首选引擎切换为云端大模型
-        self.transcriptionEngine = .cloudModel
         Task {
             await FunASRService.shared.reset()
         }
@@ -501,25 +666,26 @@ final class SettingsManager {
         NotificationCenter.default.post(name: Self.settingsDidChangeNotification, object: nil)
     }
 
-    /// 获取本地已下载模型总大小字符串（如 "235.4 MB" 或 "0 MB"）
-    var localModelsDiskUsageString: String {
-        let fm = FileManager.default
-        let modelsDir = modelPath + "/models"
-        guard let enumerator = fm.enumerator(atPath: modelsDir) else { return "0 MB" }
+    var legacyModelCacheBytes: Int64 {
+        Self.legacyModelCacheBytes(in: cachedModelsDirectory)
+    }
+
+    static func legacyModelCacheBytes(in modelsDirectory: URL) -> Int64 {
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
         var totalBytes: Int64 = 0
-        while let element = enumerator.nextObject() as? String {
-            let fullPath = modelsDir + "/" + element
-            if let attrs = try? fm.attributesOfItem(atPath: fullPath),
-               let size = attrs[.size] as? Int64 {
-                totalBytes += size
+        for name in legacyModelFolders {
+            let directory = modelsDirectory.appendingPathComponent(name, isDirectory: true)
+            guard let files = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: Array(keys)) else {
+                continue
+            }
+            for case let file as URL in files {
+                guard let values = try? file.resourceValues(forKeys: keys),
+                      values.isRegularFile == true,
+                      let size = values.fileSize else { continue }
+                totalBytes += Int64(size)
             }
         }
-        let mb = Double(totalBytes) / (1024.0 * 1024.0)
-        if mb >= 1024.0 {
-            return String(format: "%.2f GB", mb / 1024.0)
-        } else {
-            return String(format: "%.1f MB", mb)
-        }
+        return totalBytes
     }
 
     /// 下载或删除 fp32 模型后，异步重载 FunASR 引擎
@@ -555,7 +721,7 @@ final class SettingsManager {
     }
     
     var isLLMConfigured: Bool {
-        return (!llmURL.isEmpty && !llmToken.isEmpty) || CloudModelManager.shared.isCurrentModelConfigured
+        return (!llmURL.isEmpty && !llmToken.isEmpty) || CloudModelManager.shared.activeSummaryConfiguration != nil
     }
     
     /// 标记是否已完成首次启动时的文件系统同步（仅首次 load 时执行清理）
@@ -566,16 +732,21 @@ final class SettingsManager {
     }
     
     func load() {
+        observationTick &+= 1
         let d = defaults
         llmURL = d.string(forKey: "llm_url") ?? ""
         // 从 Keychain 读取 token；同时兼容旧版 UserDefaults 迁移
         if let keychainToken = KeychainHelper.read(forKey: "llm_token"), !keychainToken.isEmpty {
             llmToken = keychainToken
+            d.removeObject(forKey: "llm_token")
         } else if let oldToken = d.string(forKey: "llm_token"), !oldToken.isEmpty {
             // 一次性迁移：从 UserDefaults 写入 Keychain
-            KeychainHelper.save(oldToken, forKey: "llm_token")
-            d.removeObject(forKey: "llm_token")
-            llmToken = oldToken
+            if KeychainHelper.save(oldToken, forKey: "llm_token") {
+                d.removeObject(forKey: "llm_token")
+                llmToken = oldToken
+            } else {
+                llmToken = ""
+            }
         } else {
             llmToken = ""
         }
@@ -611,10 +782,8 @@ final class SettingsManager {
         maxGain = d.object(forKey: "algo_max_gain") as? Float ?? 30.0
         baseGain = d.object(forKey: "algo_base_gain") as? Float ?? 1.5
         clusteringThreshold = d.object(forKey: "sherpa_cluster_dist") as? Double ?? 0.71
-        let savedIncr = d.object(forKey: "algo_incremental_cluster_dist") as? Float
-        incrementalClusteringDistance = (savedIncr == 0.36 || savedIncr == 0.28 || savedIncr == nil) ? 0.45 : savedIncr!
-        let savedMerge = d.object(forKey: "algo_cluster_merge_dist") as? Float
-        clusterMergeDistance = (savedMerge == 0.38 || savedMerge == 0.50 || savedMerge == 0.30 || savedMerge == nil) ? 0.45 : savedMerge!
+        incrementalClusteringDistance = d.object(forKey: "algo_incremental_cluster_dist") as? Float ?? 0.45
+        clusterMergeDistance = d.object(forKey: "algo_cluster_merge_dist") as? Float ?? 0.45
         minDurationOn = d.object(forKey: "sherpa_min_duration_on") as? Float ?? 0.3
         minDurationOff = d.object(forKey: "sherpa_min_duration_off") as? Float ?? 0.2
         embeddingSplitThreshold = d.object(forKey: "algo_embedding_split_threshold") as? Float ?? 0.40
@@ -662,7 +831,9 @@ final class SettingsManager {
         let d = defaults
         d.set(llmURL, forKey: "llm_url")
         // llmToken 存储在 Keychain 中，不写入 UserDefaults
-        KeychainHelper.save(llmToken, forKey: "llm_token")
+        if !llmToken.isEmpty || d.string(forKey: "llm_token") == nil {
+            KeychainHelper.save(llmToken, forKey: "llm_token")
+        }
         d.set(llmModel, forKey: "llm_model")
         
         d.set(summaryPromptZH, forKey: "summary_prompt_zh")
@@ -683,6 +854,62 @@ final class SettingsManager {
     
     private func getSystemLanguage() -> String {
         return Locale.preferredLanguages.first ?? "zh-Hans"
+    }
+}
+
+// MARK: - 声纹分离预设
+
+enum SpeakerPreset: CaseIterable {
+    case standard, strict, balanced, aggressive
+
+    // 首次安装的两个匹配阈值与旧版“均衡”按钮不同。保留两套值，避免打开设置时改写参数。
+    private func threshold<T>(strict: T, balanced: T, aggressive: T, standard: T? = nil) -> T {
+        switch self {
+        case .standard: standard ?? balanced
+        case .strict: strict
+        case .balanced: balanced
+        case .aggressive: aggressive
+        }
+    }
+
+    private var floatValues: [(ReferenceWritableKeyPath<SettingsManager, Float>, Float)] {
+        [
+            (\.silenceThreshold, 0.02),
+            (\.noiseGate, 0.002),
+            (\.targetPeak, 0.7),
+            (\.maxGain, 30),
+            (\.baseGain, 1.5),
+            (\.incrementalClusteringDistance, threshold(strict: 0.35, balanced: 0.45, aggressive: 0.55)),
+            (\.clusterMergeDistance, threshold(strict: 0.35, balanced: 0.45, aggressive: 0.55)),
+            (\.minDurationOn, threshold(strict: 0.2, balanced: 0.3, aggressive: 0.4)),
+            (\.minDurationOff, threshold(strict: 0.15, balanced: 0.2, aggressive: 0.3)),
+            (\.embeddingSplitThreshold, threshold(strict: 0.35, balanced: 0.4, aggressive: 0.5)),
+            (\.matchingThreshold, threshold(strict: 0.68, balanced: 0.63, aggressive: 0.45, standard: 0.55)),
+            (\.highConfidenceThreshold, threshold(strict: 0.72, balanced: 0.655, aggressive: 0.50, standard: 0.60)),
+            (\.liveMatchingThreshold, threshold(strict: 0.65, balanced: 0.58, aggressive: 0.48))
+        ]
+    }
+
+    private var doubleValues: [(ReferenceWritableKeyPath<SettingsManager, Double>, Double)] {
+        [
+            (\.pauseWindow, 1),
+            (\.liveTranscribeInterval, 1.5),
+            (\.consumerPollInterval, 0.3),
+            (\.maxChunkDuration, 20),
+            (\.clusteringThreshold, threshold(strict: 0.55, balanced: 0.71, aggressive: 0.85))
+        ]
+    }
+
+    static func current(in settings: SettingsManager) -> SpeakerPreset? {
+        allCases.first { preset in
+            preset.floatValues.allSatisfy { settings[keyPath: $0.0] == $0.1 }
+                && preset.doubleValues.allSatisfy { settings[keyPath: $0.0] == $0.1 }
+        }
+    }
+
+    func apply(to settings: SettingsManager) {
+        for (path, value) in floatValues { settings[keyPath: path] = value }
+        for (path, value) in doubleValues { settings[keyPath: path] = value }
     }
 }
 

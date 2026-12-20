@@ -1,19 +1,32 @@
 import SwiftUI
 
 // MARK: - 国际化
+func usesEnglishInterface(_ preference: String) -> Bool {
+    let language = preference.isEmpty ? Locale.preferredLanguages.first ?? "zh" : preference
+    return language.lowercased().hasPrefix("en")
+}
+
 func loc(_ key: String) -> String {
     let lang = UserDefaults.standard.string(forKey: "ui_language") ?? ""
-    return (lang == "en" ? enLocale : zhLocale)[key] ?? key
+    return (usesEnglishInterface(lang) ? enLocale : zhLocale)[key] ?? key
 }
 
 let zhLocale: [String: String] = [
+    "contact_directory": "通讯录",
+    "speaker_segment_unavailable": "发言已更新，请重新选择。",
+    "speaker_contact_unavailable": "联系人已不存在，请重新选择。",
+    "speaker_name_required": "请输入姓名。",
+    "assign_speaker_action": "指定发言人",
+    "filter_speaker_action": "筛选这位发言人的发言",
+    "unassigned_speaker": "未指定",
+    "cloud_apple_account_unavailable": "无法验证获取听纪时使用的 App Store 账户。请登录该账户，再点击「刷新余额」。",
     "settings": "系统配置", "save": "保存",
-    "speech_model": "语音识别模型", "downloaded": "已下载", "model_label": "模型", "redownload_hint": "点击重新下载模型", "redownload_confirm_title": "重新下载模型", "redownload_confirm_msg": "重新下载将覆盖现有模型文件，需重新从网络下载约 1.6 GB 数据。确定要继续吗？", "redownload_confirm_ok": "重新下载",
+    "speech_model": "语音转写", "downloaded": "已下载", "model_label": "模型", "redownload_hint": "点击重新下载模型", "redownload_confirm_title": "重新下载模型", "redownload_confirm_msg": "重新下载将覆盖现有模型文件，需重新从网络下载约 1.6 GB 数据。确定要继续吗？", "redownload_confirm_ok": "重新下载",
     "china_mirror": "HF-Mirror", "huggingface": "HuggingFace",
-    "about_desc": "本地离线会议纪要系统  |  FunASR + sherpa-onnx",
+    "about_desc": "端云双栖智能会议纪要系统  |  Apple Speech + 512 维声纹",
     "about_copyright": "© 2026 Eastlake Studio. 保留所有权利。",
-    "about_feature_desc": "听纪是一款完全本地离线运行的智能会议纪要系统。\n基于 FunASR 语音识别引擎与 sherpa-onnx 声纹分离技术，\n支持实时录音转写、离线高精度转写、多说话人声纹分离与匹配。\n所有音频数据均在本地处理，无需联网，保障隐私安全。",
-    "about_feature_desc_en": "AuraNote is a fully offline intelligent meeting minutes system.\nPowered by FunASR speech recognition and sherpa-onnx voiceprint diarization,\nit supports real-time transcription, offline high-accuracy transcription,\nand multi-speaker voiceprint separation & matching.\nAll audio data is processed locally — no internet required, ensuring complete privacy.",
+    "about_feature_desc": "听纪是一款端云双栖智能会议纪要系统。\n本地模式基于 Apple 原生端侧语音引擎与 512 维声纹分离技术，\n支持实时录音转写、多语种混合识别、多说话人声纹分离与熟人声纹匹配，并可选官方云端高精转写与 BYOK 自带密钥直连。",
+    "about_feature_desc_en": "AuraNote is an intelligent meeting minutes system for macOS.\nPowered by Apple Native On-Device Speech and 512-dim speaker voiceprint diarization,\nit supports live transcription, multi-speaker separation & contact matching, plus optional Official Cloud AI and BYOK direct API key mode.",
     "about_menu": "关于听纪",
     "about_window_title": "关于听纪",
     "copyright": "© 2026 Eastlake Studio",
@@ -53,7 +66,11 @@ let zhLocale: [String: String] = [
     "permission_insufficient": "权限不足",
     "confirm": "确定",
     "no_meetings": "暂无会议记录",
-    "start_meeting_hint": "点击右上角「创建会议」选择录音模式",
+    "start_transcription": "开始语音转写",
+    "start_recording_action": "开始录音",
+    "recording_starting": "正在启动…",
+    "recording_session_engine": "本次转写引擎",
+    "import_and_transcribe": "导入并转写",
     "delete_meeting": "删除会议",
     "save_recording": "另存录音文件",
     "status_recording": "录音中",
@@ -76,26 +93,29 @@ let zhLocale: [String: String] = [
     "transcribing_placeholder": "等待转写中...",
     "debug_log": "调试日志",
     "analyzing": "分析中...",
-    "reanalyze": "重新分析",
-    "continue_analysis": "继续分析",
+    "continue_analysis": "继续分离发言人",
     "copy": "拷贝",
-    "copy_hint": "拷贝纪要到剪贴板",
+    "copy_meeting_record": "拷贝会议记录",
     "export": "导出",
     "export_audio": "导出音频",
     "done": "完成",
     "back": "返回",
     "meeting_inspector": "会议属性检查器",
-    "confirm_retranscribe": "确认重新转写",
-    "confirm_retranscribe_msg": "已有 %d 段转写结果，重新转写将覆盖现有内容且耗时较长（约 5-10 分钟），是否继续？",
+    "confirm_retranscribe": "重新转写",
+    "choose_retranscription_engine": "选择本次转写使用的引擎。",
+    "confirm_retranscribe_msg": "请选择本次使用的引擎。重新转写会替换现有的 %d 段文字，并重新识别发言人。",
     "transcribing_hint": "正在使用本地大模型高精度转写...",
-    "transcript_missing": "转写数据缺失",
-    "transcript_missing_hint": "录音文件可能尚未完成离线转写",
-    "rerun_transcription": "重新运行离线转写",
-    "audio_file_not_found": "录音文件不存在",
+    "transcript_missing_hint": "点击上方「重新转写」，选择引擎生成文字。",
+    "rerun_transcription": "重新转写",
+    "review_audio_missing": "未找到原录音，无法播放或重新转写。",
     "no_transcript": "暂无转写内容",
     "load_from_db": "从数据库加载",
     "segments_count": "%d 段",
     "export_meeting_record": "导出会议记录",
+    "record_file_label": "会议记录",
+    "export_document": "导出 Word 或 Markdown",
+    "record_minutes_heading": "一、记录",
+    "record_transcript_heading": "二、发言原文",
     "status_pending": "待分离",
     "status_ai_processing": "AI 处理中",
     "status_done": "已完成",
@@ -152,8 +172,10 @@ let zhLocale: [String: String] = [
     "org": "组织",
     "personnel_overview": "人员总览",
     "total": "总计",
-    "people_unit": "人",
-    "sentences_unit": "句",
+    "review_line_one": "%d 句",
+    "review_line_many": "%d 句",
+    "review_speaker_one": "%d 人",
+    "review_speaker_many": "%d 人",
     "no_speech_records": "暂无发言记录",
     "speech_count_fmt": "%d 条发言 · %d 场会议",
         "speech_count_fmt_short": "%d 条",
@@ -313,6 +335,27 @@ let zhLocale: [String: String] = [
     "hint_more_speakers": "更多人",
     "hint_more_sensitive": "更灵敏",
     "hint_more_stable": "更稳定",
+    "pickup_sensitivity": "拾音灵敏度",
+    "pickup_level_low": "稳定",
+    "pickup_level_medium_low": "偏稳定",
+    "pickup_level_medium_high": "偏灵敏",
+    "pickup_level_high": "灵敏",
+    "pickup_reduce_noise": "过滤底噪",
+    "pickup_quiet_speech": "拾取小声",
+    "pickup_sensitivity_help": "向左调可过滤环境底噪，向右调可拾取更轻的说话声。",
+    "meeting_vocabulary_none": "预设行业词库：未选择",
+    "vocabulary_group_one": "%d 组",
+    "vocabulary_group_many": "%d 组",
+    "vocabulary_picker_title": "选择行业词库",
+    "vocabulary_no_selection": "未选择任何词库",
+    "vocabulary_selected_one": "已选 %d 组",
+    "vocabulary_selected_many": "已选 %d 组",
+    "vocabulary_clear": "清空",
+    "vocabulary_term_one": "%d 个热词",
+    "vocabulary_term_many": "%d 个热词",
+    "vocabulary_use_none": "确认（不使用词库）",
+    "vocabulary_use_one": "确认选择 %d 组词库",
+    "vocabulary_use_many": "确认选择 %d 组词库",
     "hint_finer_grained": "更精细",
     "hint_more_relaxed": "更宽松",
     "time_group_today": "今天",
@@ -326,20 +369,23 @@ let zhLocale: [String: String] = [
     "got_it": "知道了",
     "welcome_title": "欢迎使用听纪",
     "wizard_settings_title": "系统配置",
-    "wizard_settings_desc": "下载语音识别模型，调整录音与声纹分离算法参数，让听纪适配你的使用场景。",
+    "wizard_settings_desc": "选择转写引擎与识别语种，调整录音与声纹分离算法参数，让听纪适配你的使用场景。",
     "enable_debug": "启用调试",
+    "settings_expanded": "已展开", "settings_collapsed": "已折叠",
     "wizard_personnel_title": "人员管理",
-    "wizard_personnel_desc": "管理参会人员信息与声纹特征，系统将自动识别历史说话人并绑定到对应联系人。",
-    "wizard_meeting_title": "创建会议",
-    "wizard_meeting_desc": "开始实时录音或导入音频文件，听纪将自动完成转写、声纹分离与说话人匹配。",
+    "wizard_personnel_desc": "保存联系人和声纹，帮助识别再次发言的人。",
+    "wizard_meeting_desc": "从首页底部进入，选择本次引擎，然后开始录音或导入音频文件。",
     "wizard_hotwords_title": "热词管理",
-    "wizard_hotwords_desc": "配置全局生效的自定义热词及权重，提升特定专业词汇的识别准确率。",
+    "wizard_hotwords_desc": "添加常用人名和专业术语，也可以按行业整理词表。",
     "wizard_batch_title": "会议管理",
-    "wizard_batch_desc": "批量管理所有会议记录，可进行多选删除或导出操作。",
+    "wizard_batch_desc": "选中多条会议记录后，可以一起删除。",
+    "wizard_language_title": "切换界面语言",
+    "wizard_language_desc": "一键在简体中文、English 与跟随系统之间切换界面语言，切换后立即生效。",
     "wizard_next": "下一步",
     "wizard_help_title": "使用帮助",
-    "wizard_help_desc": "此处可随时重新打开本引导。下方按钮依次为：系统设置、人员管理、创建会议。",
+    "wizard_help_desc": "此处可随时重新打开本引导。",
     "wizard_help": "使用帮助",
+    "guide_finish": "完成向导",
     "skip": "跳过",
     "start_using": "开始使用",
     
@@ -366,7 +412,7 @@ let zhLocale: [String: String] = [
     "add": "添加",
 
     // 声纹分离策略区
-    "funasr_engine_title": "FunASR 语音识别引擎",
+    "funasr_engine_title": "Apple 引擎与声纹识别详情",
     "model_precision_label": "模型精度",
     "model_precision_int8": "int8 (内置)",
     "model_precision_fp32": "fp32 (高精度)",
@@ -376,20 +422,44 @@ let zhLocale: [String: String] = [
     "remove_fp32": "移除 fp32 模型",
     "fp32_downloading": "下载中...",
     "fp32_restart_hint": "fp32 模型已下载，重启应用后生效",
-    "diarization_strategy_title": "声纹分离策略",
-    "diarization_strategy_hint": "选择适合当前会议的声纹识别模式：",
-    "preset_strict": "更多人 (严格分离)",
-    "preset_balanced": "适中 (智能推荐)",
-    "preset_aggressive": "更少人 (激进合并)",
-    "advanced_settings": "高级设置",
-    "cloud_model_section_title": "云端大模型",
-    "cloud_model_select": "选择模型",
+    "diarization_strategy_title": "声纹分离",
+    "offline_diarization_engine": "会后分析引擎",
+    "offline_diarization_classic": "经典分离",
+    "offline_diarization_help": "用于录音结束、导入和重新分析。Community-1 自动估计人数。上方预设用于实时分组、经典分离及联系人匹配。",
+    "diarization_strategy_hint": "切换预设会重置下方的高级参数。",
+    "preset_strict": "更多人",
+    "preset_balanced": "均衡",
+    "preset_aggressive": "更少人",
+    "preset_standard": "默认",
+    "preset_custom": "自定义",
+    "advanced_settings": "高级参数",
+    "summary_settings_title": "AI 纪要（可选）",
+    "summary_settings_hint": "点击「生成 AI 纪要」时，会将转写文字发给这里选择的模型。",
+    "summary_model_select": "纪要模型",
+    "summary_test_model": "测试纪要模型",
+    "summary_not_configured": "未配置",
+    "summary_shares_transcription_key": "与 BYOK 转写共用此模型的密钥。",
+    "transcription_model_select": "转写模型",
+    "choose_cloud_model": "请选择模型",
+    "proxy_status_enabled": "已启用",
+    "proxy_status_system": "跟随系统",
+    "cloud_show_key": "显示密钥",
+    "cloud_hide_key": "隐藏密钥",
     "cloud_model_api_url": "API URL",
+    "cloud_model_id": "模型 ID",
+    "cloud_model_id_placeholder": "服务商提供的模型 ID",
+    "custom_transcription_hint": "填写支持 input_audio 音频输入的 OpenAI 兼容 Chat Completions 接口和模型 ID。",
+    "azure_resource_url": "资源地址",
+    "azure_resource_key": "资源密钥",
+    "azure_key_placeholder": "输入 Azure Speech 资源密钥",
+    "azure_resource_hint": "在 Azure 门户打开语音资源，从「密钥和终结点」复制终结点和同一资源的密钥。",
     "cloud_api_key_label": "API Key",
+    "transcription_key_label": "转写密钥",
+    "summary_key_label": "纪要密钥",
     "cloud_api_key_placeholder": "请输入该模型的 API Key",
-    "cloud_api_key_saved": "已安全存储于钥匙串",
+    "cloud_api_key_saved": "已保存到钥匙串",
     "cloud_api_key_empty": "未配置 Key",
-    "cloud_save_key": "保存到钥匙串",
+    "cloud_keychain_write_failed": "无法更新钥匙串。请解锁钥匙串后重试。",
     "cloud_clear_key": "清除 Key",
     "cloud_test_connection": "测试连接",
     "cloud_testing": "连接测试中...",
@@ -398,37 +468,67 @@ let zhLocale: [String: String] = [
     "proxy_setting_title": "网络代理",
     "proxy_enable_custom": "启用自定义代理",
     "proxy_test_button": "测试代理",
-    "proxy_presets_label": "常用端口预设:",
+    "proxy_presets_label": "常用端口",
     "proxy_placeholder": "如 http://127.0.0.1:7890",
-    "cloud_security_tip": "安全性保证：API Key 仅加密存储于本地 Keychain（系统钥匙串），绝不随配置文件或明文存储，亦不记录明文日志。",
     "cloud_prompt_title": "纪要整理提示词",
     "cloud_prompt_zh": "中文提示词",
     "cloud_prompt_en": "英文提示词",
     "generate_ai_summary": "生成 AI 纪要",
     "regenerate_summary": "重新生成纪要",
     "ai_summary_title": "AI 会议纪要",
+    "summary_empty": "尚未生成会议纪要",
+    "summary_sends_to": "生成时会将转写文字和发言人称呼发送给 %@。",
+    "summary_needs_transcript": "生成纪要前，请先完成语音转写。",
+    "summary_setup_hint": "在设置中选择文字模型，即可生成会议纪要。",
+    "configure_summary_model": "配置纪要模型…",
+    "cancel_generation": "取消生成",
+    "summary_meeting_missing": "会议记录已不存在，无法保存纪要。",
+    "export_summary": "导出 AI 纪要",
+    "word_document": "Word 文档",
+    "report_contents": "目录",
+    "report_summary_heading": "一、摘要",
+    "report_minutes_heading": "二、记录",
+    "report_transcript_heading": "三、发言原文",
+    "audio_resample_failed": "音频采样率转换失败",
+    "diarization_complete_msg": "发言人分析已完成。",
+    "export_failed": "导出失败",
+    "ai_summary_short": "AI 纪要",
     "ai_generating_summary": "AI 正在分析发言记录并生成纪要...",
     "copy_summary": "拷贝纪要",
     "copied": "已拷贝",
     "transcription_engine_preference": "转写引擎首选项",
-    "engine_local_funasr": "本地 FunASR (离线)",
-    "engine_cloud_model": "云端大模型 (高精)",
+    "engine_local_funasr": "Apple 原生语音 (离线)",
+    "engine_cloud_model": "自带密钥 BYOK",
+    "engine_official_cloud": "官方云端高精",
     "test_audio_transcription": "测试语音转写",
     "testing_audio_transcription": "转写测试中...",
     "model_supports_audio": "支持语音转写",
-    "cloud_transcribe_engine_hint": "在实时会议或录音转写时，使用云端大模型进行高精度识别（支持微软 MAI-Transcribe-2、Gemini 3.5、阿里 Qwen-Audio、OpenRouter 等）",
-    "retranscribe_with_local": "本地模型重转写",
-    "retranscribe_with_cloud": "云端大模型重转写",
+    "cloud_transcribe_engine_hint": "在实时会议或录音转写时，使用云端大模型进行高精度识别（支持阿里云百炼 Qwen-Audio 3.1、Google Gemini、OpenAI GPT-Transcribe、OpenRouter 等）",
+    "retranscribe_with_local": "Apple 原生离线",
+    "retranscribe_with_cloud": "自带密钥（BYOK）",
+    "retranscribe_with_official_cloud": "官方云端（消耗云端时长）",
+    "quota_exhausted_banner_title": "官方云端转写时长已用完",
+    "quota_unavailable_banner_title": "尚无可用官方云端转写时长",
+    "quota_exhausted_banner_desc": "点击充值云端时长加油包，或在系统配置中切换至自带密钥 BYOK / Apple 原生离线模式",
+    "quota_banner_action_buy": "购买时长",
 ] 
 let enLocale: [String: String] = [
+    "contact_directory": "Contacts",
+    "speaker_segment_unavailable": "This segment has changed. Select it again.",
+    "speaker_contact_unavailable": "This contact is no longer available. Choose another contact.",
+    "speaker_name_required": "Enter a name.",
+    "assign_speaker_action": "Assign Speaker",
+    "filter_speaker_action": "Filter this speaker’s remarks",
+    "unassigned_speaker": "Unassigned",
+    "cloud_apple_account_unavailable": "Sign in to the App Store account you used to get AuraNote, then refresh your balance.",
     "settings": "Settings", "save": "Save",
-    "speech_model": "Speech Recognition", "downloaded": "Downloaded",
+    "speech_model": "Speech Transcription", "downloaded": "Downloaded",
     "cache": "Cache", "model_label": "Model", "redownload_hint": "Click to re-download", "redownload_confirm_title": "Re-download Model", "redownload_confirm_msg": "This will overwrite the existing model and re-download ~1.6 GB from the network. Are you sure you want to continue?", "redownload_confirm_ok": "Re-download",
     "china_mirror": "HF-Mirror", "huggingface": "HuggingFace",
-    "about_desc": "Offline Meeting Minutes  |  FunASR + sherpa-onnx",
+    "about_desc": "Intelligent Meeting Minutes  |  Apple Speech + 512-dim Voiceprint",
     "about_copyright": "© 2026 Eastlake Studio. All rights reserved.",
-    "about_feature_desc": "AuraNote is a fully offline intelligent meeting minutes system.\nPowered by FunASR speech recognition and sherpa-onnx voiceprint diarization,\nit supports real-time transcription, offline high-accuracy transcription,\nand multi-speaker voiceprint separation & matching.\nAll audio data is processed locally — no internet required, ensuring complete privacy.",
-    "about_feature_desc_en": "AuraNote is a fully offline intelligent meeting minutes system.\nPowered by FunASR speech recognition and sherpa-onnx voiceprint diarization,\nit supports real-time transcription, offline high-accuracy transcription,\nand multi-speaker voiceprint separation & matching.\nAll audio data is processed locally — no internet required, ensuring complete privacy.",
+    "about_feature_desc": "AuraNote is an intelligent meeting minutes system for macOS.\nPowered by Apple Native On-Device Speech and 512-dim speaker voiceprint diarization,\nit supports live transcription, multi-speaker separation & contact matching, plus optional Official Cloud AI and BYOK direct API key mode.",
+    "about_feature_desc_en": "AuraNote is an intelligent meeting minutes system for macOS.\nPowered by Apple Native On-Device Speech and 512-dim speaker voiceprint diarization,\nit supports live transcription, multi-speaker separation & contact matching, plus optional Official Cloud AI and BYOK direct API key mode.",
     "about_menu": "About AuraNote",
     "about_window_title": "About AuraNote",
     "copyright": "© 2026 Eastlake Studio",
@@ -468,7 +568,11 @@ let enLocale: [String: String] = [
     "permission_insufficient": "Insufficient Permissions",
     "confirm": "OK",
     "no_meetings": "No meetings yet",
-    "start_meeting_hint": "Click 'Create Meeting' in the top right to choose a recording mode",
+    "start_transcription": "Start Transcription",
+    "start_recording_action": "Start Recording",
+    "recording_starting": "Starting…",
+    "recording_session_engine": "Transcription engine",
+    "import_and_transcribe": "Import and Transcribe",
     "delete_meeting": "Delete Meeting",
     "save_recording": "Save Recording File",
     "status_recording": "Recording",
@@ -491,26 +595,29 @@ let enLocale: [String: String] = [
     "transcribing_placeholder": "Awaiting transcription...",
     "debug_log": "Debug Log",
     "analyzing": "Analyzing...",
-    "reanalyze": "Re-analyze",
-    "continue_analysis": "Continue Analysis",
+    "continue_analysis": "Resume Speaker Separation",
     "copy": "Copy",
-    "copy_hint": "Copy minutes to clipboard",
+    "copy_meeting_record": "Copy Meeting Record",
     "export": "Export",
     "export_audio": "Export Audio",
     "done": "Done",
     "back": "Back",
     "meeting_inspector": "Meeting Inspector",
-    "confirm_retranscribe": "Confirm Re-transcription",
-    "confirm_retranscribe_msg": "There are %d existing transcript segments. Re-transcription will overwrite current content and take a long time (~5-10 min). Continue?",
+    "confirm_retranscribe": "Re-transcribe",
+    "choose_retranscription_engine": "Choose a transcription engine for this recording.",
+    "confirm_retranscribe_msg": "Choose an engine. This will replace the %d existing transcript segments and identify speakers again.",
     "transcribing_hint": "Transcribing with local AI model...",
-    "transcript_missing": "Transcript Data Missing",
-    "transcript_missing_hint": "Recording may not have completed offline transcription yet",
-    "rerun_transcription": "Re-run Offline Transcription",
-    "audio_file_not_found": "Audio file not found",
+    "transcript_missing_hint": "Click Re-transcribe above to choose an engine and generate a transcript.",
+    "rerun_transcription": "Re-transcribe",
+    "review_audio_missing": "The original recording is missing. Playback and re-transcription are unavailable.",
     "no_transcript": "No Transcript Content",
     "load_from_db": "Load from Database",
     "segments_count": "%d segments",
     "export_meeting_record": "Export Meeting Record",
+    "record_file_label": "Meeting Record",
+    "export_document": "Export Word or Markdown",
+    "record_minutes_heading": "1. Minutes",
+    "record_transcript_heading": "2. Transcript",
     "status_pending": "Pending Diarization",
     "status_ai_processing": "AI Processing",
     "status_done": "Completed",
@@ -546,10 +653,12 @@ let enLocale: [String: String] = [
     "selected_count_fmt": "%d selected",
     "batch_delete_count": "Delete(%d)",
     "batch_manage": "Batch Manage",
-    "wizard_hotwords_title": "Hotwords Management",
-    "wizard_hotwords_desc": "Configure global custom hotwords and their weights to improve recognition accuracy for specific domain terminology.",
+    "wizard_hotwords_title": "Manage Vocabulary",
+    "wizard_hotwords_desc": "Add names and specialist terms, or organize word lists by industry.",
     "wizard_batch_title": "Meeting Management",
-    "wizard_batch_desc": "Batch manage all meeting records, allowing multi-selection for deletion or export operations.",
+    "wizard_batch_desc": "Select multiple meetings to delete them together.",
+    "wizard_language_title": "Switch Interface Language",
+    "wizard_language_desc": "Quickly switch the app interface between Simplified Chinese, English, or System Default.",
     "batch_delete_meetings": "Delete Meetings",
     "batch_delete_meetings_msg": "Delete %d selected meetings? This cannot be undone.",
     "batch_delete_clips": "Batch Delete",
@@ -571,8 +680,10 @@ let enLocale: [String: String] = [
     "org": "Organization",
     "personnel_overview": "Personnel Overview",
     "total": "Total",
-    "people_unit": "",
-    "sentences_unit": " sentences",
+    "review_line_one": "%d line",
+    "review_line_many": "%d lines",
+    "review_speaker_one": "%d speaker",
+    "review_speaker_many": "%d speakers",
     "no_speech_records": "No Speech Records",
     "speech_count_fmt": "%d speeches · %d meetings",
         "speech_count_fmt_short": "%d clips",
@@ -733,6 +844,33 @@ let enLocale: [String: String] = [
     "hint_more_speakers": "More Speakers",
     "hint_more_sensitive": "More Sensitive",
     "hint_more_stable": "More Stable",
+    "pickup_sensitivity": "Microphone Sensitivity",
+    "pickup_level_low": "Low",
+    "pickup_level_medium_low": "Medium-low",
+    "pickup_level_medium_high": "Medium-high",
+    "pickup_level_high": "High",
+    "pickup_reduce_noise": "Reduce noise",
+    "pickup_quiet_speech": "Pick up quiet speech",
+    "pickup_sensitivity_help": "Move left to filter out background noise or right to pick up quieter speech.",
+    "hotwords_settings": "Vocabulary",
+    "meeting_vocabulary_none": "Preset groups: None",
+    "vocabulary_group_one": "%d group",
+    "vocabulary_group_many": "%d groups",
+    "vocabulary_picker_title": "Choose vocabulary groups",
+    "vocabulary_no_selection": "No groups selected",
+    "vocabulary_selected_one": "%d group selected",
+    "vocabulary_selected_many": "%d groups selected",
+    "vocabulary_clear": "Clear",
+    "vocabulary_term_one": "%d term",
+    "vocabulary_term_many": "%d terms",
+    "vocabulary_use_none": "Use no groups",
+    "vocabulary_use_one": "Use %d group",
+    "vocabulary_use_many": "Use %d groups",
+    "hotwords_management": "Vocabulary",
+    "global_custom_hotwords": "Custom terms",
+    "global_custom_hotwords_desc": "Enter names, company names or project terms. Separate each term with a space.",
+    "hotwords_weight": "Vocabulary weight",
+    "hotwords_weight_desc": "Higher values favor these terms during recognition. Too much weight can reduce transcription accuracy.",
     "hint_finer_grained": "Finer Grained",
     "hint_more_relaxed": "More Relaxed",
     "time_group_today": "Today",
@@ -746,24 +884,26 @@ let enLocale: [String: String] = [
     "got_it": "Got It",
     "welcome_title": "Welcome to AuraNote",
     "wizard_settings_title": "Settings",
-    "wizard_settings_desc": "Download the speech recognition model and fine-tune recording & diarization parameters to fit your needs.",
+    "wizard_settings_desc": "Choose transcription engine & recognition language, and fine-tune recording & diarization parameters to fit your needs.",
     "enable_debug": "Enable Debug",
+    "settings_expanded": "Expanded", "settings_collapsed": "Collapsed",
     "wizard_personnel_title": "Personnel",
-    "wizard_personnel_desc": "Manage attendee profiles and voiceprints. The system will automatically recognize returning speakers and link them to contacts.",
-    "wizard_meeting_title": "Create Meeting",
-    "wizard_meeting_desc": "Start a live recording or import an audio file. AuraNote will transcribe, separate speakers, and match voiceprints automatically.",
+    "wizard_personnel_desc": "Save contacts and voiceprints to help recognize returning speakers.",
+    "wizard_meeting_desc": "Use the button at the bottom of the home window to choose an engine, then record live or import an audio file.",
     "wizard_next": "Next",
     "wizard_help_title": "Help",
-    "wizard_help_desc": "Reopen this guide anytime here. Buttons to the right: Settings, Personnel, Create Meeting.",
+    "wizard_help_desc": "Reopen this guide here at any time.",
     "wizard_help": "Help",
+    "ui_language_setting": "App Language",
+    "guide_finish": "Finish Guide",
     "skip": "Skip",
     "start_using": "Start Using",
-    "industry_hotwords_management": "Hotword Group Management",
+    "industry_hotwords_management": "Vocabulary Groups",
     "add_industry": "Add Group",
     "industry_name": "Group Name",
-    "industry_words": "Hotwords (space separated)",
+    "industry_words": "Terms (separated by spaces)",
     "add": "Add",
-    "funasr_engine_title": "FunASR Speech Engine",
+    "funasr_engine_title": "Apple Speech and Voiceprint Details",
     "model_precision_label": "Precision",
     "model_precision_int8": "int8 (built-in)",
     "model_precision_fp32": "fp32 (high precision)",
@@ -773,20 +913,44 @@ let enLocale: [String: String] = [
     "remove_fp32": "Remove fp32 Model",
     "fp32_downloading": "Downloading...",
     "fp32_restart_hint": "fp32 model downloaded. Restart the app to take effect.",
-    "diarization_strategy_title": "Speaker Diarization",
-    "diarization_strategy_hint": "Select the speaker recognition mode for this meeting:",
-    "preset_strict": "More Speakers (Strict)",
-    "preset_balanced": "Balanced (Recommended)",
-    "preset_aggressive": "Fewer Speakers (Aggressive)",
+    "diarization_strategy_title": "Speaker Separation",
+    "offline_diarization_engine": "Post-recording engine",
+    "offline_diarization_classic": "Classic",
+    "offline_diarization_help": "Used after recording, on import, and during reanalysis. Community-1 estimates the speaker count automatically. Presets apply to live grouping, Classic, and contact matching.",
+    "diarization_strategy_hint": "Switching presets resets the advanced settings below.",
+    "preset_strict": "More Speakers",
+    "preset_balanced": "Balanced",
+    "preset_aggressive": "Fewer Speakers",
+    "preset_standard": "Default",
+    "preset_custom": "Custom",
     "advanced_settings": "Advanced Settings",
-    "cloud_model_section_title": "Cloud LLM",
-    "cloud_model_select": "Select Model",
+    "summary_settings_title": "AI Meeting Summary (Optional)",
+    "summary_settings_hint": "Generating an AI summary sends the transcript text to the model selected here.",
+    "summary_model_select": "Model",
+    "summary_test_model": "Test Summary Model",
+    "summary_not_configured": "Not Configured",
+    "summary_shares_transcription_key": "Shares this model’s API key with BYOK transcription.",
+    "transcription_model_select": "Model",
+    "choose_cloud_model": "Choose a Model",
+    "proxy_status_enabled": "Enabled",
+    "proxy_status_system": "System Default",
+    "cloud_show_key": "Show API Key",
+    "cloud_hide_key": "Hide API Key",
     "cloud_model_api_url": "API URL",
+    "cloud_model_id": "Model ID",
+    "cloud_model_id_placeholder": "Model ID from your provider",
+    "custom_transcription_hint": "Enter an OpenAI-compatible Chat Completions endpoint and a model ID that accepts input_audio.",
+    "azure_resource_url": "Endpoint",
+    "azure_resource_key": "Speech key",
+    "azure_key_placeholder": "Enter your Azure Speech resource key",
+    "azure_resource_hint": "In the Azure portal, open Keys and Endpoint for your Speech resource. Copy its endpoint and one of its keys.",
     "cloud_api_key_label": "API Key",
+    "transcription_key_label": "API Key",
+    "summary_key_label": "API Key",
     "cloud_api_key_placeholder": "Enter API Key for this model",
     "cloud_api_key_saved": "Securely stored in Keychain",
     "cloud_api_key_empty": "Key not configured",
-    "cloud_save_key": "Save to Keychain",
+    "cloud_keychain_write_failed": "Could not update Keychain. Unlock your keychain and try again.",
     "cloud_clear_key": "Clear Key",
     "cloud_test_connection": "Test Connection",
     "cloud_testing": "Testing connection...",
@@ -795,952 +959,491 @@ let enLocale: [String: String] = [
     "proxy_setting_title": "Network Proxy",
     "proxy_enable_custom": "Enable Custom Proxy",
     "proxy_test_button": "Test Proxy",
-    "proxy_presets_label": "Presets:",
+    "proxy_presets_label": "Presets",
     "proxy_placeholder": "e.g. http://127.0.0.1:7890",
-    "cloud_security_tip": "Security Guarantee: API Key is encrypted in local Keychain only, never stored in plaintext config files or plaintext logs.",
     "cloud_prompt_title": "Summary Prompts",
     "cloud_prompt_zh": "Chinese Prompt",
     "cloud_prompt_en": "English Prompt",
     "generate_ai_summary": "Generate AI Summary",
     "regenerate_summary": "Regenerate Summary",
     "ai_summary_title": "AI Meeting Summary",
+    "summary_empty": "No meeting summary yet",
+    "summary_sends_to": "Generating a summary sends the transcript and speaker names to %@.",
+    "summary_needs_transcript": "Transcribe the recording before generating a summary.",
+    "summary_setup_hint": "Choose a text model in Settings to generate a summary.",
+    "configure_summary_model": "Set Up Summary Model…",
+    "cancel_generation": "Cancel Generation",
+    "summary_meeting_missing": "This meeting no longer exists. The summary could not be saved.",
+    "export_summary": "Export AI Summary",
+    "word_document": "Word Document",
+    "report_contents": "Contents",
+    "report_summary_heading": "1. Summary",
+    "report_minutes_heading": "2. Minutes",
+    "report_transcript_heading": "3. Raw Transcript",
+    "audio_resample_failed": "Could not convert the audio sample rate",
+    "diarization_complete_msg": "Speaker analysis is complete.",
+    "export_failed": "Export Failed",
+    "ai_summary_short": "AI Summary",
     "ai_generating_summary": "AI is generating meeting summary...",
     "copy_summary": "Copy Summary",
     "copied": "Copied",
     "transcription_engine_preference": "Transcription Engine Preference",
-    "engine_local_funasr": "Local FunASR (Offline)",
-    "engine_cloud_model": "Cloud Model (High Accuracy)",
-    "test_audio_transcription": "Test Audio Transcribe",
+    "engine_local_funasr": "Apple Native Speech (Offline)",
+    "engine_cloud_model": "Bring Your Own Key (BYOK)",
+    "engine_official_cloud": "Official Cloud AI",
+    "test_audio_transcription": "Test Transcription",
     "testing_audio_transcription": "Testing transcribe...",
     "model_supports_audio": "Audio Capable",
-    "cloud_transcribe_engine_hint": "Use cloud LLM for high-accuracy speech transcription during live meetings or recording reviews.",
-    "retranscribe_with_local": "Re-transcribe (Local)",
-    "retranscribe_with_cloud": "Re-transcribe (Cloud LLM)",
+    "cloud_transcribe_engine_hint": "Use cloud AI for high-accuracy speech transcription during live meetings or recording reviews.",
+    "retranscribe_with_local": "Apple On-Device",
+    "retranscribe_with_cloud": "Bring Your Own Key (BYOK)",
+    "retranscribe_with_official_cloud": "Official Cloud (uses cloud time)",
+    "quota_exhausted_banner_title": "Official Cloud Transcription Time Exhausted",
+    "quota_unavailable_banner_title": "No Official Cloud Transcription Time",
+    "quota_exhausted_banner_desc": "Click to top up a cloud time pack, or switch to BYOK / Apple Native Offline mode in Settings",
+    "quota_banner_action_buy": "Buy Time",
 ]
 
-struct SettingsView: View {
-    @State private var settings = SettingsManager.shared
-    @State private var showLangPicker = false
-    @State private var showAdvancedAlgorithms = false
-    @State private var cloudModelManager = CloudModelManager.shared
-    @State private var inputApiKey: String = ""
-    @State private var isApiKeyVisible: Bool = false
-    @State private var isTestingConnection: Bool = false
-    @State private var connectionTestMessage: String? = nil
-    @State private var connectionTestSuccess: Bool? = nil
-    @State private var showPromptSettings: Bool = false
-    @State private var customApiURL: String = ""
-    @State private var isTestingAudioTranscription: Bool = false
-    @State private var audioTestMessage: String? = nil
-    @State private var audioTestSuccess: Bool? = nil
-    @State private var showConfirmClearLocalModels: Bool = false
-    @State private var isTestingProxy: Bool = false
-    @State private var proxyTestMessage: String? = nil
-    @State private var proxyTestSuccess: Bool? = nil
+struct SettingsSectionLabel: View {
+    let title: String
+    let systemImage: String
 
-    private let labelWidth: CGFloat = 85
+    var body: some View {
+        HStack(spacing: 10) {
+            Image(systemName: systemImage)
+                .font(.title3)
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.headline)
+        }
+    }
+}
+
+private struct SettingsRowDisclosureStyle: DisclosureGroupStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button {
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.16)) {
+                    configuration.isExpanded.toggle()
+                }
+            } label: {
+                HStack(spacing: 12) {
+                    configuration.label
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(configuration.isExpanded ? 90 : 0))
+                        .accessibilityHidden(true)
+                }
+                .padding(.vertical, 16)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityValue(configuration.isExpanded ? loc("settings_expanded") : loc("settings_collapsed"))
+
+            if configuration.isExpanded {
+                configuration.content
+                    .padding(.bottom, 20)
+            }
+        }
+    }
+}
+
+struct SettingsView: View {
+    private let opensSummarySettings: Bool
+    @Environment(\.colorScheme) private var colorScheme
+
+    @State private var settings = SettingsManager.shared
+    @State private var cloudModelManager = CloudModelManager.shared
+    @State private var showAdvancedAlgorithms = false
+    @State private var showSummarySettings: Bool
+    @State private var showPromptSettings = false
+    @State private var showNetworkSettings = false
+    @State private var showConfirmClearLocalModels = false
+    @State private var legacyModelCacheBytes: Int64 = 0
+    @State private var isTestingProxy = false
+    @State private var proxyTestResult: (success: Bool, message: String)?
+
+    init(opensSummarySettings: Bool = false) {
+        self.opensSummarySettings = opensSummarySettings
+        _showSummarySettings = State(initialValue: opensSummarySettings)
+    }
 
     var body: some View {
         @Bindable var settings = settings
-        VStack(alignment: .leading, spacing: 0) {
-            // 头部
-            HStack {
-                Text(loc("settings"))
-                    .font(.title2)
-                    .fontWeight(.semibold)
-                Spacer()
-                Toggle(isOn: $settings.showDebug) {
-                    Text(loc("enable_debug"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-                .toggleStyle(.switch)
-                .controlSize(.small)
-                .fixedSize()
-            }
-            .padding()
-            .background(.regularMaterial)
-            
-            Divider()
-
+        ScrollViewReader { scroll in
             ScrollView {
-                VStack(alignment: .leading, spacing: 24) {
-                    // 模块一：引擎状态
-                    modelsSection
+                VStack(alignment: .leading, spacing: 16) {
+                    Text(loc("settings"))
+                        .font(.largeTitle.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                        .padding(.bottom, 4)
 
-                    // 模块二：云端大模型配置
-                    cloudModelSection
-                    
-                    // 模块三：算法策略与进阶调试
-                    algorithmSection
-                    
-                    Spacer(minLength: 32)
-                }
-                .padding(24)
-            }
+                    settingsSurface { modelsSection }
+                    settingsSurface { algorithmSection }
 
-            // 底部关于（始终固定在页面底部）
-            Divider()
-            VStack(spacing: 6) {
-                Text("v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0")")
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                Text(loc("about_desc"))
-                    .font(.caption2)
+                    settingsSurface(verticalPadding: 0) {
+                        summarySection.id("ai-summary-settings")
+                        Divider()
+                        networkSection
+                    }
+                    .disclosureGroupStyle(SettingsRowDisclosureStyle())
+
+                    #if DEBUG
+                    DebugRegionPreviewSection(isEnglish: usesEnglishInterface(settings.langSetting))
+                    #endif
+
+                    HStack(spacing: 12) {
+                        Text("AuraNote \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "2.0.0")")
+                            .monospacedDigit()
+                        Text(loc("copyright"))
+                        Spacer()
+                        #if DEBUG
+                        Toggle(loc("enable_debug"), isOn: $settings.showDebug)
+                            .toggleStyle(.switch)
+                            .controlSize(.small)
+                        #endif
+                    }
+                    .font(.callout)
                     .foregroundStyle(.secondary)
-                Text(loc("copyright"))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
+                    .padding(.horizontal, 4)
+                }
+                .frame(maxWidth: 820, alignment: .leading)
+                .padding(.horizontal, 28)
+                .padding(.vertical, 24)
+                .frame(maxWidth: .infinity)
             }
-            .frame(maxWidth: .infinity)
-            .padding(12)
-            .background(.regularMaterial)
+            .task {
+                guard opensSummarySettings else { return }
+                await Task.yield()
+                scroll.scrollTo("ai-summary-settings", anchor: .top)
+            }
         }
-        .frame(minWidth: 960, minHeight: 760)
-        .background(.regularMaterial)
-        .onAppear { 
+        .frame(minWidth: 820, minHeight: 600)
+        .background {
+            Color(nsColor: .windowBackgroundColor)
+                .overlay(Color.primary.opacity(colorScheme == .light ? 0.045 : 0))
+        }
+        .onAppear {
             settings.load()
-            loadCurrentModelSettings()
-        }
-        .onDisappear {
-            let currentModel = cloudModelManager.selectedModel
-            let trimmed = inputApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !trimmed.isEmpty {
-                cloudModelManager.saveApiKey(trimmed, for: currentModel.id)
-            }
+            TranscriptionEngineCoordinator.shared.migrateCloudTranscriptionSelectionIfNeeded()
+            legacyModelCacheBytes = settings.legacyModelCacheBytes
         }
         .navigationTitle(loc("settings"))
     }
 
     // MARK: - Subsections
-    
+
+    private func settingsSurface<Content: View>(
+        verticalPadding: CGFloat = 16,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 0, content: content)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 20)
+            .padding(.vertical, verticalPadding)
+            .background {
+                Color(nsColor: .controlBackgroundColor)
+                    .overlay(Color.primary.opacity(colorScheme == .dark ? 0.06 : 0))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            }
+    }
+
     private var modelsSection: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label(loc("speech_model"), systemImage: "waveform.badge.magnifyingglass")
-                    .font(.headline)
-                    .foregroundStyle(.teal)
-                Spacer()
+        VStack(alignment: .leading, spacing: 16) {
+            SettingsCloudEngineCard(settings: settings)
+
+            if settings.transcriptionEngine == .cloudModel {
+                BYOKTranscriptionSettings()
             }
 
-            // 转写引擎首选项选择
-            VStack(alignment: .leading, spacing: 8) {
-                Text(loc("transcription_engine_preference"))
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-
-                Picker("", selection: $settings.transcriptionEngine) {
-                    Label(loc("engine_local_funasr"), systemImage: "waveform.circle.fill")
-                        .tag(TranscriptionEngineType.localFunASR)
-                    Label(loc("engine_cloud_model"), systemImage: "cloud.fill")
-                        .tag(TranscriptionEngineType.cloudModel)
-                }
-                .pickerStyle(.segmented)
-                .frame(maxWidth: 420)
-
-                Text(loc("cloud_transcribe_engine_hint"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(10)
-            .background(Color.secondary.opacity(0.06))
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-
-            Divider()
-
-            Label(loc("funasr_engine_title"), systemImage: "waveform.circle.fill")
-                .font(.subheadline)
-                .fontWeight(.medium)
-                .foregroundStyle(.teal)
-
-            // 模型状态汇总（单 Paraformer 模型，同时用于实时转写和离线高精度）
-            HStack(spacing: 0) {
-                // Paraformer 模型（实时 + 离线共用）
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(settings.isFunASROfflineAvailable ? Color.green : Color.orange)
-                        .frame(width: 6, height: 6)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(loc("model_offline_label") + (settings.isFunASROfflineAvailable ? loc("model_ready") : loc("model_not_found")))
-                            .font(.caption)
-                            .foregroundStyle(settings.isFunASROfflineAvailable ? Color.secondary : Color.orange)
-                        Text("paraformer-zh-2024-03-09")
-                            .font(.system(size: 10, weight: .regular, design: .monospaced))
-                            .foregroundStyle(Color.secondary.opacity(0.65))
-                        Text("实时 + 离线共用")
-                            .font(.system(size: 9))
-                            .foregroundStyle(Color.secondary.opacity(0.45))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                // 标点恢复
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(settings.isFunASRPunctAvailable ? Color.green : Color.secondary)
-                        .frame(width: 6, height: 6)
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(loc("model_punct_label") + (settings.isFunASRPunctAvailable ? loc("model_ready") : loc("model_not_found")))
-                            .font(.caption)
-                            .foregroundStyle(settings.isFunASRPunctAvailable ? Color.secondary : Color.orange)
-                        Text("ct-transformer-zh-en-272727-int8")
-                            .font(.system(size: 10, weight: .regular, design: .monospaced))
-                            .foregroundStyle(Color.secondary.opacity(0.65))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-
-            Divider()
-
-            // fp32 精度模型管理
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .top, spacing: 16) {
-                    HStack(spacing: 8) {
-                        Circle()
-                            .fill(settings.isFp32ModelAvailable ? Color.blue : Color.secondary.opacity(0.3))
-                            .frame(width: 6, height: 6)
-                            .padding(.top, 3)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(loc("model_precision_label"))
-                                .font(.caption)
-                                .fontWeight(.medium)
-                            Text(settings.isFp32ModelAvailable
-                                 ? loc("model_precision_fp32")
-                                 : loc("model_precision_int8"))
-                                .font(.system(size: 10, weight: .regular, design: .monospaced))
-                                .foregroundStyle(settings.isFp32ModelAvailable ? Color.blue : Color.secondary)
-                        }
-                    }
-
-                    Spacer()
-
-                    VStack(alignment: .trailing, spacing: 4) {
-                        if settings.isFp32Downloading {
-                            Text(loc("fp32_downloading"))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            ProgressView(value: settings.fp32DownloadProgress)
-                                .frame(width: 80)
-                            Text("\(Int(settings.fp32DownloadProgress * 100))%")
-                                .font(.system(size: 9, design: .monospaced))
-                                .foregroundStyle(.secondary)
-                            Button(loc("cancel")) {
-                                settings.cancelFp32Download()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                        } else if settings.isFp32ModelAvailable {
-                            Button(loc("remove_fp32")) {
-                                settings.removeFp32Model()
-                            }
-                            .buttonStyle(.bordered)
-                            .controlSize(.small)
-                            .tint(.red)
-                        } else {
-                            Text(loc("model_precision_fp32_desc"))
-                                .font(.system(size: 9))
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.trailing)
-                            Button(loc("download_fp32")) {
-                                settings.startFp32Download(useMirror: true)
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .controlSize(.small)
-                            .tint(.blue)
-                        }
-                    }
-                }
-
-                // 当前精度说明
-                if settings.isFp32ModelAvailable {
-                    Text(loc("model_precision_fp32_desc"))
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary.opacity(0.7))
-                } else if !settings.isFp32Downloading {
-                    Text(loc("model_precision_int8_desc"))
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary.opacity(0.7))
-                }
-
+            if legacyModelCacheBytes > 0 {
                 Divider()
 
+                let cacheSize = legacyModelCacheBytes.formatted(.byteCount(style: .file))
                 HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("本地离线模型存储管理")
-                            .font(.caption)
-                            .fontWeight(.medium)
-                        Text("当前沙盒占用: \(settings.localModelsDiskUsageString)（主要使用云端大模型时可清理释放空间）")
-                            .font(.system(size: 10))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(usesEnglishInterface(settings.langSetting) ? "Legacy Local Model Cache Cleanup" : "旧版离线模型缓存清理")
+                            .font(.body.weight(.medium))
+                        Text(usesEnglishInterface(settings.langSetting)
+                             ? "Current sandbox cache: \(cacheSize)"
+                             : "旧模型占用 \(cacheSize)")
+                            .font(.callout)
                             .foregroundStyle(.secondary)
+                            .monospacedDigit()
                     }
                     Spacer()
-                    Button("清理本地模型缓存") {
+                    Button(usesEnglishInterface(settings.langSetting) ? "Clear Legacy Cache" : "清理历史模型缓存") {
                         showConfirmClearLocalModels = true
                     }
                     .buttonStyle(.bordered)
-                    .controlSize(.small)
+                    .controlSize(.regular)
                     .tint(.red)
                 }
                 .confirmationDialog(
-                    "确认清理本地模型缓存",
+                    "确认清理历史离线模型缓存",
                     isPresented: $showConfirmClearLocalModels,
                     titleVisibility: .visible
                 ) {
-                    Button("确认彻底删除本地离线模型文件", role: .destructive) {
+                    Button("确认彻底删除旧版离线模型文件", role: .destructive) {
                         settings.removeAllLocalASRModels()
+                        legacyModelCacheBytes = settings.legacyModelCacheBytes
                     }
                     Button("取消", role: .cancel) {}
                 } message: {
-                    Text("将彻底删除沙盒内已下载的 FunASR / WhisperKit 等离线模型文件。云端大模型转写不受任何影响。")
+                    Text("将彻底删除沙盒内 1.x 版本遗留的 FunASR / WhisperKit 离线模型文件。Apple 原生端侧语音与云端大模型转写不受任何影响。")
                 }
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(.background.opacity(0.4)))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
     }
 
-    // MARK: - 云端大模型配置
 
-    private var cloudModelSection: some View {
-        let currentModel = cloudModelManager.selectedModel
-        let isConfigured = cloudModelManager.isCurrentModelConfigured
+    private var summarySection: some View {
+        SettingsSummaryEngineSection(
+            settings: settings,
+            isExpanded: $showSummarySettings,
+            showPromptSettings: $showPromptSettings,
+            promptEditorContent: { AnyView(summaryPromptSettings) }
+        )
+    }
 
-        return VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                Label(loc("cloud_model_section_title"), systemImage: "cloud.fill")
-                    .font(.headline)
-                    .foregroundStyle(.purple)
-                Spacer()
-                // 状态徽标
-                HStack(spacing: 6) {
-                    Circle()
-                        .fill(isConfigured ? Color.green : Color.secondary.opacity(0.4))
-                        .frame(width: 8, height: 8)
-                    Text(isConfigured ? loc("cloud_api_key_saved") : loc("cloud_api_key_empty"))
-                        .font(.caption)
-                        .foregroundStyle(isConfigured ? .green : .secondary)
-                }
-            }
-
-            // 模型选择器 Picker
-            HStack(alignment: .center, spacing: 12) {
-                Text(loc("cloud_model_select"))
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .frame(width: labelWidth, alignment: .leading)
-
-                Picker("", selection: Binding(
-                    get: { cloudModelManager.selectedModelId },
-                    set: { newId in
-                        let curId = cloudModelManager.selectedModel.id
-                        if !inputApiKey.isEmpty {
-                            cloudModelManager.saveApiKey(inputApiKey, for: curId)
-                        }
-                        cloudModelManager.selectedModelId = newId
-                        loadCurrentModelSettings()
-                    }
-                )) {
-                    ForEach(cloudModelManager.models) { m in
-                        Text(m.name).tag(m.id)
-                    }
-                }
-                .pickerStyle(.menu)
-                .frame(maxWidth: 320)
-
-                // 厂商标签
-                Text(currentModel.provider)
-                    .font(.caption2)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3)
-                    .background(Color.purple.opacity(0.12))
-                    .foregroundStyle(.purple)
-                    .clipShape(Capsule())
-
-                if currentModel.isAudioTranscribeCapable {
-                    Label(loc("model_supports_audio"), systemImage: "waveform")
-                        .font(.caption2)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.teal.opacity(0.15))
-                        .foregroundStyle(.teal)
-                        .clipShape(Capsule())
-                }
-
-                Spacer()
-            }
-
-            // API URL 显示与编辑
-            HStack(alignment: .center, spacing: 12) {
-                Text(loc("cloud_model_api_url"))
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .frame(width: labelWidth, alignment: .leading)
-
-                if currentModel.isCustomConfigurable {
-                    TextField("https://...", text: $customApiURL)
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(.caption, design: .monospaced))
-                        .onChange(of: customApiURL) { _, newValue in
-                            var updated = currentModel
-                            updated.apiURL = newValue
-                            cloudModelManager.updateModel(updated)
-                        }
-                } else {
-                    Text(currentModel.apiURL)
-                        .font(.system(.caption, design: .monospaced))
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .textSelection(.enabled)
-                }
-                Spacer()
-            }
-
-            // 网络代理配置（常驻展示，支持一键填入与自动开启）
+    private var summaryPromptSettings: some View {
+        @Bindable var settings = settings
+        return DisclosureGroup(loc("cloud_prompt_title"), isExpanded: $showPromptSettings) {
             VStack(alignment: .leading, spacing: 8) {
-                HStack(alignment: .center, spacing: 12) {
-                    Text(loc("proxy_setting_title"))
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .frame(width: labelWidth, alignment: .leading)
+                promptEditor(loc("cloud_prompt_zh"), text: $settings.summaryPromptZH)
+                promptEditor(loc("cloud_prompt_en"), text: $settings.summaryPromptEN)
+            }
+            .padding(.top, 8)
+        }
+        .disclosureGroupStyle(.automatic)
+    }
 
-                    Button {
-                        settings.isCustomProxyEnabled.toggle()
-                    } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: settings.isCustomProxyEnabled ? "checkmark.square.fill" : "square")
-                                .font(.system(size: 14, weight: .medium))
-                                .foregroundStyle(settings.isCustomProxyEnabled ? Color.purple : Color.secondary)
-                            Text(loc("proxy_enable_custom"))
-                                .font(.subheadline)
-                                .foregroundStyle(settings.isCustomProxyEnabled ? Color.primary : Color.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
+    private func promptEditor(_ title: String, text: Binding<String>) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title).foregroundStyle(.secondary)
+            TextEditor(text: text)
+                .scrollContentBackground(.hidden)
+                .padding(8)
+                .frame(height: 108)
+                .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                .accessibilityLabel(title)
+        }
+    }
 
+    private var networkSection: some View {
+        @Bindable var settings = settings
+        return DisclosureGroup(isExpanded: $showNetworkSettings) {
+            VStack(alignment: .leading, spacing: 10) {
+                Toggle(loc("proxy_enable_custom"), isOn: $settings.isCustomProxyEnabled)
+                    .toggleStyle(.checkbox)
+
+                HStack(spacing: 8) {
                     TextField(loc("proxy_placeholder"), text: $settings.customProxyURL)
                         .textFieldStyle(.roundedBorder)
-                        .font(.system(.caption, design: .monospaced))
-                        .frame(maxWidth: 240)
-                        .opacity(settings.isCustomProxyEnabled ? 1.0 : 0.6)
-                        .onChange(of: settings.customProxyURL) { _, newURL in
-                            if !newURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !settings.isCustomProxyEnabled {
+                        .font(.system(.callout, design: .monospaced))
+                        .frame(maxWidth: 320)
+                        .onChange(of: settings.customProxyURL) { _, value in
+                            proxyTestResult = nil
+                            if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                                 settings.isCustomProxyEnabled = true
                             }
                         }
 
-                    Button {
-                        testProxy()
-                    } label: {
-                        if isTestingProxy {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Text(loc("proxy_test_button"))
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .disabled(isTestingProxy || settings.customProxyURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                    // 状态微标
-                    if settings.isCustomProxyEnabled {
-                        HStack(spacing: 4) {
-                            Circle().fill(Color.green).frame(width: 6, height: 6)
-                            Text("已启用")
-                                .font(.caption2)
-                                .fontWeight(.medium)
-                                .foregroundStyle(.green)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.green.opacity(0.12))
-                        .clipShape(Capsule())
-                    } else {
-                        HStack(spacing: 4) {
-                            Circle().fill(Color.secondary.opacity(0.6)).frame(width: 6, height: 6)
-                            Text("未启用 (跟随系统 / 直连)")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(Color.secondary.opacity(0.08))
-                        .clipShape(Capsule())
-                    }
-
-                    Spacer()
+                    Button(loc("proxy_test_button"), action: testProxy)
+                        .disabled(isTestingProxy || settings.customProxyURL.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    if isTestingProxy { ProgressView().controlSize(.small) }
                 }
 
-                // 常用端口预设（始终常驻展示）
                 HStack(spacing: 8) {
                     Text(loc("proxy_presets_label"))
-                        .font(.caption2)
                         .foregroundStyle(.secondary)
-                        .frame(width: labelWidth, alignment: .leading)
-
                     ForEach([
                         ("Clash (7890)", "http://127.0.0.1:7890"),
                         ("Surge (6152)", "http://127.0.0.1:6152"),
                         ("V2Ray (10808)", "http://127.0.0.1:10808"),
                         ("SOCKS5 (7890)", "socks5://127.0.0.1:7890")
-                    ], id: \.0) { presetName, presetValue in
-                        Button {
-                            settings.customProxyURL = presetValue
+                    ], id: \.0) { name, url in
+                        Button(name) {
+                            settings.customProxyURL = url
                             settings.isCustomProxyEnabled = true
-                            proxyTestMessage = nil
-                            proxyTestSuccess = nil
-                        } label: {
-                            Text(presetName)
-                                .font(.caption2)
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 3)
-                                .background(settings.isCustomProxyEnabled && settings.customProxyURL == presetValue ? Color.purple.opacity(0.2) : Color.secondary.opacity(0.1))
-                                .foregroundStyle(settings.isCustomProxyEnabled && settings.customProxyURL == presetValue ? Color.purple : Color.secondary)
-                                .clipShape(RoundedRectangle(cornerRadius: 4))
+                            proxyTestResult = nil
                         }
-                        .buttonStyle(.plain)
+                        .controlSize(.small)
                     }
                 }
+                .font(.callout)
 
-                // 代理测试结果提示
-                if let success = proxyTestSuccess, let msg = proxyTestMessage {
-                    HStack(spacing: 6) {
-                        Image(systemName: success ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                            .foregroundStyle(success ? .green : .red)
-                        Text(msg)
-                            .font(.caption)
-                            .foregroundStyle(success ? .green : .red)
-                    }
-                    .padding(.leading, labelWidth + 12)
+                if let result = proxyTestResult {
+                    Label(result.message, systemImage: result.success ? "checkmark.circle" : "exclamationmark.circle")
+                        .font(.callout)
+                        .foregroundStyle(result.success ? Color.green : Color.red)
                 }
             }
-
-            // API-KEY 输入与安全存储操作
-            HStack(alignment: .center, spacing: 12) {
-                Text(loc("cloud_api_key_label"))
-                    .font(.subheadline)
-                    .fontWeight(.medium)
-                    .frame(width: labelWidth, alignment: .leading)
-
-                HStack(spacing: 6) {
-                    if isApiKeyVisible {
-                        TextField(loc("cloud_api_key_placeholder"), text: $inputApiKey)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(.caption, design: .monospaced))
-                            .onChange(of: inputApiKey) { _, newValue in
-                                cloudModelManager.saveApiKey(newValue, for: currentModel.id)
-                            }
-                            .onSubmit {
-                                cloudModelManager.saveApiKey(inputApiKey, for: currentModel.id)
-                            }
-                    } else {
-                        SecureField(loc("cloud_api_key_placeholder"), text: $inputApiKey)
-                            .textFieldStyle(.roundedBorder)
-                            .font(.system(.caption, design: .monospaced))
-                            .onChange(of: inputApiKey) { _, newValue in
-                                cloudModelManager.saveApiKey(newValue, for: currentModel.id)
-                            }
-                            .onSubmit {
-                                cloudModelManager.saveApiKey(inputApiKey, for: currentModel.id)
-                            }
-                    }
-
-                    Button {
-                        isApiKeyVisible.toggle()
-                    } label: {
-                        Image(systemName: isApiKeyVisible ? "eye.slash" : "eye")
-                            .foregroundStyle(.secondary)
-                    }
-                    .buttonStyle(.plain)
-                    .help(isApiKeyVisible ? "隐藏 Key" : "显示 Key")
-                }
-                .frame(maxWidth: 380)
-
-                // 保存按钮
-                Button(loc("cloud_save_key")) {
-                    cloudModelManager.saveApiKey(inputApiKey, for: currentModel.id)
-                    connectionTestMessage = nil
-                    connectionTestSuccess = nil
-                }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.small)
-                .tint(.purple)
-
-                // 清除按钮
-                if isConfigured {
-                    Button(loc("cloud_clear_key")) {
-                        cloudModelManager.deleteApiKey(for: currentModel.id)
-                        inputApiKey = ""
-                        connectionTestMessage = nil
-                        connectionTestSuccess = nil
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .tint(.red)
-                }
-
-                // 测试连接按钮
-                Button {
-                    testConnection()
-                } label: {
-                    if isTestingConnection {
-                        ProgressView().controlSize(.small)
-                    } else {
-                        Text(loc("cloud_test_connection"))
-                    }
-                }
-                .buttonStyle(.bordered)
-                .controlSize(.small)
-                .disabled(isTestingConnection || inputApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-
-                // 测试语音转写按钮（仅针对具备音频能力的模型）
-                if currentModel.isAudioTranscribeCapable {
-                    Button {
-                        testAudioTranscription()
-                    } label: {
-                        if isTestingAudioTranscription {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Label(loc("test_audio_transcription"), systemImage: "waveform")
-                        }
-                    }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-                    .tint(.teal)
-                    .disabled(isTestingAudioTranscription || inputApiKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-
+        } label: {
+            HStack {
+                SettingsSectionLabel(title: loc("proxy_setting_title"), systemImage: "network")
                 Spacer()
-            }
-
-            // 连接测试结果提示
-            if let success = connectionTestSuccess, let msg = connectionTestMessage {
-                HStack(spacing: 6) {
-                    Image(systemName: success ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .foregroundStyle(success ? .green : .red)
-                    Text(msg)
-                        .font(.caption)
-                        .foregroundStyle(success ? .green : .red)
-                }
-                .padding(.leading, labelWidth + 12)
-            }
-
-            // 语音转写测试结果提示
-            if let success = audioTestSuccess, let msg = audioTestMessage {
-                HStack(spacing: 6) {
-                    Image(systemName: success ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                        .foregroundStyle(success ? .green : .red)
-                    Text("语音转写: \(msg)")
-                        .font(.caption)
-                        .foregroundStyle(success ? .green : .red)
-                }
-                .padding(.leading, labelWidth + 12)
-            }
-
-            // 安全性保证说明
-            HStack(spacing: 6) {
-                Image(systemName: "lock.shield.fill")
-                    .font(.caption2)
+                Text(loc(settings.isCustomProxyEnabled ? "proxy_status_enabled" : "proxy_status_system"))
                     .foregroundStyle(.secondary)
-                Text(loc("cloud_security_tip"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.top, 2)
-
-            Divider()
-
-            // 展开提示词 Prompt 设置
-            Button {
-                withAnimation(.easeInOut(duration: 0.2)) {
-                    showPromptSettings.toggle()
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: showPromptSettings ? "chevron.down" : "chevron.right")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Text(loc("cloud_prompt_title"))
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .foregroundStyle(.primary)
-                    Spacer()
-                }
-            }
-            .buttonStyle(.plain)
-
-            if showPromptSettings {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(loc("cloud_prompt_zh"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextEditor(text: $settings.summaryPromptZH)
-                        .font(.caption)
-                        .frame(height: 70)
-                        .border(Color.secondary.opacity(0.2), width: 1)
-
-                    Text(loc("cloud_prompt_en"))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    TextEditor(text: $settings.summaryPromptEN)
-                        .font(.caption)
-                        .frame(height: 70)
-                        .border(Color.secondary.opacity(0.2), width: 1)
-                }
-                .padding(.top, 4)
             }
         }
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(RoundedRectangle(cornerRadius: 12).fill(.background.opacity(0.4)))
-        .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
-    }
-
-    private func loadCurrentModelSettings() {
-        let currentModel = cloudModelManager.selectedModel
-        inputApiKey = cloudModelManager.apiKey(for: currentModel.id)
-        customApiURL = currentModel.apiURL
-        connectionTestMessage = nil
-        connectionTestSuccess = nil
-        audioTestMessage = nil
-        audioTestSuccess = nil
-        proxyTestMessage = nil
-        proxyTestSuccess = nil
     }
 
     private func testProxy() {
-        let proxy = settings.customProxyURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !proxy.isEmpty else { return }
+        let url = settings.customProxyURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !url.isEmpty else { return }
 
         isTestingProxy = true
-        proxyTestMessage = nil
-        proxyTestSuccess = nil
-
+        proxyTestResult = nil
         Task {
-            let result = await NetworkProxyManager.shared.testProxyConnectivity(proxyString: proxy)
-            await MainActor.run {
-                isTestingProxy = false
-                proxyTestSuccess = result.success
-                proxyTestMessage = result.message
-            }
-        }
-    }
-
-    private func testConnection() {
-        let currentModel = cloudModelManager.selectedModel
-        let key = inputApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty else { return }
-
-        // 自动保存至持久化层
-        cloudModelManager.saveApiKey(key, for: currentModel.id)
-
-        isTestingConnection = true
-        connectionTestMessage = nil
-        connectionTestSuccess = nil
-
-        Task {
-            do {
-                let reply = try await CloudLLMService.shared.testConnection(model: currentModel, apiKey: key)
-                await MainActor.run {
-                    isTestingConnection = false
-                    connectionTestSuccess = true
-                    connectionTestMessage = "\(loc("cloud_test_success")): \(reply)"
-                }
-            } catch {
-                await MainActor.run {
-                    isTestingConnection = false
-                    connectionTestSuccess = false
-                    connectionTestMessage = "\(loc("cloud_test_failed")): \(error.localizedDescription)"
-                }
-            }
-        }
-    }
-
-    private func testAudioTranscription() {
-        let currentModel = cloudModelManager.selectedModel
-        let key = inputApiKey.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !key.isEmpty else { return }
-
-        // 自动保存至持久化层
-        cloudModelManager.saveApiKey(key, for: currentModel.id)
-
-        isTestingAudioTranscription = true
-        audioTestMessage = nil
-        audioTestSuccess = nil
-
-        Task {
-            let result = await CloudTranscriptionService.shared.testAudioConnection(model: currentModel, apiKey: key)
-            await MainActor.run {
-                isTestingAudioTranscription = false
-                audioTestSuccess = result.success
-                audioTestMessage = result.message
+            let result = await NetworkProxyManager.shared.testProxyConnectivity(proxyString: url)
+            isTestingProxy = false
+            if settings.customProxyURL.trimmingCharacters(in: .whitespacesAndNewlines) == url {
+                proxyTestResult = (result.success, result.message)
             }
         }
     }
 
     private var algorithmSection: some View {
         @Bindable var settings = settings
-        
-        return VStack(alignment: .leading, spacing: 20) {
-            VStack(alignment: .leading, spacing: 14) {
-                Label(loc("diarization_strategy_title"), systemImage: "person.2.wave.2")
-                    .font(.headline)
-                    .foregroundStyle(.orange)
-                
+        let preset = SpeakerPreset.current(in: settings)
+        let heading = SettingsSectionLabel(title: loc("diarization_strategy_title"), systemImage: "person.2.wave.2")
+        let presets = Picker(loc("diarization_strategy_title"), selection: Binding(
+            get: { SpeakerPreset.current(in: settings) },
+            set: { $0?.apply(to: settings) }
+        )) {
+            Text(loc("preset_standard")).tag(Optional(SpeakerPreset.standard))
+            Text(loc("preset_strict")).tag(Optional(SpeakerPreset.strict))
+            Text(loc("preset_balanced")).tag(Optional(SpeakerPreset.balanced))
+            Text(loc("preset_aggressive")).tag(Optional(SpeakerPreset.aggressive))
+            if preset == nil {
+                Text(loc("preset_custom")).tag(SpeakerPreset?.none).disabled(true)
+            }
+        }
+        .labelsHidden()
+        .pickerStyle(.segmented)
+        .fixedSize()
+        .help(loc("diarization_strategy_hint"))
+
+        return VStack(alignment: .leading, spacing: 12) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    heading.fixedSize()
+                    Spacer(minLength: 0)
+                    presets
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    heading
+                    presets
+                }
+            }
+
+            if preset == nil {
                 Text(loc("diarization_strategy_hint"))
-                    .font(.caption)
+                    .font(.callout)
                     .foregroundStyle(.secondary)
-                
-                HStack(spacing: 12) {
-                    // 预置参数：更多人（严格分离）
-                    PressableButton(disabled: false, action: applyStrictPreset) {
-                        Text(loc("preset_strict"))
-                            .font(.body)
-                            .fontWeight(.medium)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity)
-                            .background(Color.blue.opacity(0.12))
-                            .foregroundStyle(.blue)
-                            .cornerRadius(8)
+            }
+
+            #if os(macOS) && arch(arm64)
+            HStack {
+                Text(loc("offline_diarization_engine"))
+                    .accessibilityHidden(true)
+                Spacer()
+                Picker(loc("offline_diarization_engine"), selection: $settings.offlineDiarizationEngine) {
+                    Text("Community-1").tag(OfflineDiarizationEngine.community1)
+                    Text(loc("offline_diarization_classic")).tag(OfflineDiarizationEngine.classic)
+                }
+                .labelsHidden()
+                .pickerStyle(.menu)
+                .fixedSize()
+                .help(loc("offline_diarization_help"))
+            }
+            #endif
+
+            Divider()
+
+            DisclosureGroup(loc("advanced_settings"), isExpanded: $showAdvancedAlgorithms) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text(loc("algo_params_desc"))
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+
+                    // ---- 音频处理 ----
+                    algoSectionHeader(loc("audio_processing"), "waveform")
+
+                    LazyVGrid(columns: algoColumns, spacing: 10) {
+                        algoCell(loc("silence_threshold"), value: $settings.silenceThreshold,
+                                 range: 0.0...0.1, fmt: "%.4f",
+                                 hintLow: loc("hint_more_precise"), hintHigh: loc("hint_more_lenient"))
+                        algoCell(loc("noise_gate"), value: $settings.noiseGate,
+                                 range: 0.0...0.01, fmt: "%.4f",
+                                 hintLow: loc("hint_more_precise"), hintHigh: loc("hint_more_lenient"))
+                        algoCell(loc("target_peak"), value: $settings.targetPeak,
+                                 range: 0.3...0.95, fmt: "%.2f",
+                                 hintLow: loc("hint_quieter"), hintHigh: loc("hint_louder"))
+                        algoCell(loc("base_gain"), value: $settings.baseGain,
+                                 range: 1.0...5.0, fmt: "%.1f", unit: loc("unit_times"),
+                                 hintLow: loc("hint_lower"), hintHigh: loc("hint_higher"))
                     }
-                    
-                    // 预置参数：适中（恢复默认）
-                    PressableButton(disabled: false, action: resetAlgoDefaults) {
-                        Text(loc("preset_balanced"))
-                            .font(.body)
-                            .fontWeight(.medium)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity)
-                            .background(Color.orange.opacity(0.12))
-                            .foregroundStyle(.orange)
-                            .cornerRadius(8)
+
+                    // ---- 语音分段与转写 ----
+                    algoSectionHeader(loc("voice_segmentation"), "text.bubble")
+
+                    LazyVGrid(columns: algoColumns, spacing: 10) {
+                        algoCell(loc("pause_window"), value: $settings.pauseWindow,
+                                 range: 0.5...5.0, fmt: "%.1f", unit: loc("unit_seconds"),
+                                 hintLow: loc("hint_shorter"), hintHigh: loc("hint_longer"))
+                        algoCell(loc("max_chunk_duration"), value: $settings.maxChunkDuration,
+                                 range: 3.0...20.0, fmt: "%.0f", unit: loc("unit_seconds"),
+                                 hintLow: loc("hint_shorter"), hintHigh: loc("hint_longer"))
+                        algoCell(loc("min_duration_on"), value: $settings.minDurationOn,
+                                 range: 0.1...2.0, fmt: "%.1f",
+                                 hintLow: loc("hint_more_sensitive"), hintHigh: loc("hint_more_stable"))
+                        algoCell(loc("min_duration_off"), value: $settings.minDurationOff,
+                                 range: 0.1...2.0, fmt: "%.1f",
+                                 hintLow: loc("hint_finer_grained"), hintHigh: loc("hint_more_relaxed"))
+                        algoCell(loc("embedding_split_threshold"), value: $settings.embeddingSplitThreshold,
+                                 range: 0.2...0.7, fmt: "%.2f",
+                                 hintLow: loc("hint_more_sensitive"), hintHigh: loc("hint_more_stable"))
+                        algoCell(loc("live_transcribe_interval"), value: $settings.liveTranscribeInterval,
+                                 range: 0.5...5.0, fmt: "%.1f", unit: loc("unit_seconds"),
+                                 hintLow: loc("hint_shorter"), hintHigh: loc("hint_longer"))
                     }
-                    
-                    // 预置参数：更少人（激进合并）
-                    PressableButton(disabled: false, action: applyAggressivePreset) {
-                        Text(loc("preset_aggressive"))
-                            .font(.body)
-                            .fontWeight(.medium)
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 10)
-                            .frame(maxWidth: .infinity)
-                            .background(Color.green.opacity(0.12))
-                            .foregroundStyle(.green)
-                            .cornerRadius(8)
+
+                    // ---- 声纹处理 ----
+                    algoSectionHeader(loc("speaker_recognition"), "person.2.wave.2")
+
+                    LazyVGrid(columns: algoColumns, spacing: 10) {
+                        algoCell(loc("clustering_threshold"), value: $settings.clusteringThreshold,
+                                 range: 0.5...1.0, fmt: "%.2f",
+                                 hintLow: loc("hint_more_speakers"), hintHigh: loc("hint_fewer_speakers"))
+                        algoCell(loc("incremental_clustering_distance"), value: $settings.incrementalClusteringDistance,
+                                 range: 0.1...0.55, fmt: "%.2f",
+                                 hintLow: loc("hint_more_speakers"), hintHigh: loc("hint_fewer_speakers"))
+                        algoCell(loc("cluster_merge_distance"), value: $settings.clusterMergeDistance,
+                                 range: 0.3...0.7, fmt: "%.2f",
+                                 hintLow: loc("hint_more_speakers"), hintHigh: loc("hint_fewer_speakers"))
+                        algoCell(loc("matching_threshold"), value: $settings.matchingThreshold,
+                                 range: 0.3...0.9, fmt: "%.3f",
+                                 hintLow: loc("hint_more_tolerant"), hintHigh: loc("hint_more_strict"))
+                        algoCell(loc("high_confidence_threshold"), value: $settings.highConfidenceThreshold,
+                                 range: 0.5...0.95, fmt: "%.3f",
+                                 hintLow: loc("hint_more_lenient"), hintHigh: loc("hint_more_precise"))
+                        algoCell(loc("live_matching_threshold"), value: $settings.liveMatchingThreshold,
+                                 range: 0.3...0.8, fmt: "%.3f",
+                                 hintLow: loc("hint_more_tolerant"), hintHigh: loc("hint_more_strict"))
                     }
                 }
-
-                Divider()
-                    .padding(.vertical, 4)
-
-                // 全行响应的自定义展开按钮
-                Button {
-                    withAnimation(.easeInOut(duration: 0.2)) {
-                        showAdvancedAlgorithms.toggle()
-                    }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: showAdvancedAlgorithms ? "chevron.down" : "chevron.right")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Text(loc("advanced_settings"))
-                            .font(.subheadline)
-                            .fontWeight(.medium)
-                            .foregroundStyle(.primary)
-                        Spacer()
-                    }
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-
-                if showAdvancedAlgorithms {
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text(loc("algo_params_desc"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .padding(.top, 8)
-                            
-                        // ---- 音频处理 ----
-                        algoSectionHeader(loc("audio_processing"), "waveform")
-                        
-                        LazyVGrid(columns: algoColumns, spacing: 10) {
-                            algoCell(loc("silence_threshold"), value: $settings.silenceThreshold,
-                                     range: 0.0...0.1, fmt: "%.4f",
-                                     hintLow: loc("hint_more_precise"), hintHigh: loc("hint_more_lenient"))
-                            algoCell(loc("noise_gate"), value: $settings.noiseGate,
-                                     range: 0.0...0.01, fmt: "%.4f",
-                                     hintLow: loc("hint_more_precise"), hintHigh: loc("hint_more_lenient"))
-                            algoCell(loc("target_peak"), value: $settings.targetPeak,
-                                     range: 0.3...0.95, fmt: "%.2f",
-                                     hintLow: loc("hint_quieter"), hintHigh: loc("hint_louder"))
-                            algoCell(loc("base_gain"), value: $settings.baseGain,
-                                     range: 1.0...5.0, fmt: "%.1f", unit: loc("unit_times"),
-                                     hintLow: loc("hint_lower"), hintHigh: loc("hint_higher"))
-                        }
-                        
-                        // ---- 语音分段与转写 ----
-                        algoSectionHeader(loc("voice_segmentation"), "text.bubble")
-                        
-                        LazyVGrid(columns: algoColumns, spacing: 10) {
-                            algoCell(loc("pause_window"), value: $settings.pauseWindow,
-                                     range: 0.5...5.0, fmt: "%.1f", unit: loc("unit_seconds"),
-                                     hintLow: loc("hint_shorter"), hintHigh: loc("hint_longer"))
-                            algoCell(loc("max_chunk_duration"), value: $settings.maxChunkDuration,
-                                     range: 3.0...20.0, fmt: "%.0f", unit: loc("unit_seconds"),
-                                     hintLow: loc("hint_shorter"), hintHigh: loc("hint_longer"))
-                            algoCell(loc("min_duration_on"), value: $settings.minDurationOn,
-                                     range: 0.1...2.0, fmt: "%.1f",
-                                     hintLow: loc("hint_more_sensitive"), hintHigh: loc("hint_more_stable"))
-                            algoCell(loc("min_duration_off"), value: $settings.minDurationOff,
-                                     range: 0.1...2.0, fmt: "%.1f",
-                                     hintLow: loc("hint_finer_grained"), hintHigh: loc("hint_more_relaxed"))
-                            algoCell(loc("embedding_split_threshold"), value: $settings.embeddingSplitThreshold,
-                                     range: 0.2...0.7, fmt: "%.2f",
-                                     hintLow: loc("hint_more_sensitive"), hintHigh: loc("hint_more_stable"))
-                            algoCell(loc("live_transcribe_interval"), value: $settings.liveTranscribeInterval,
-                                     range: 0.5...5.0, fmt: "%.1f", unit: loc("unit_seconds"),
-                                     hintLow: loc("hint_shorter"), hintHigh: loc("hint_longer"))
-                        }
-                        
-                        // ---- 声纹处理 ----
-                        algoSectionHeader(loc("speaker_recognition"), "person.2.wave.2")
-                        
-                        LazyVGrid(columns: algoColumns, spacing: 10) {
-                            algoCell(loc("clustering_threshold"), value: $settings.clusteringThreshold,
-                                     range: 0.5...1.0, fmt: "%.2f",
-                                     hintLow: loc("hint_more_speakers"), hintHigh: loc("hint_fewer_speakers"))
-                            algoCell(loc("incremental_clustering_distance"), value: $settings.incrementalClusteringDistance,
-                                     range: 0.1...0.5, fmt: "%.2f",
-                                     hintLow: loc("hint_more_speakers"), hintHigh: loc("hint_fewer_speakers"))
-                            algoCell(loc("cluster_merge_distance"), value: $settings.clusterMergeDistance,
-                                     range: 0.3...0.7, fmt: "%.2f",
-                                     hintLow: loc("hint_more_speakers"), hintHigh: loc("hint_fewer_speakers"))
-                            algoCell(loc("matching_threshold"), value: $settings.matchingThreshold,
-                                     range: 0.3...0.9, fmt: "%.3f",
-                                     hintLow: loc("hint_more_tolerant"), hintHigh: loc("hint_more_strict"))
-                            algoCell(loc("high_confidence_threshold"), value: $settings.highConfidenceThreshold,
-                                     range: 0.5...0.95, fmt: "%.3f",
-                                     hintLow: loc("hint_more_lenient"), hintHigh: loc("hint_more_precise"))
-                            algoCell(loc("live_matching_threshold"), value: $settings.liveMatchingThreshold,
-                                     range: 0.3...0.8, fmt: "%.3f",
-                                     hintLow: loc("hint_more_tolerant"), hintHigh: loc("hint_more_strict"))
-                        }
-                    }
-                    .padding(.top, 10)
-                }
-            } // end if showAdvancedAlgorithms
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 12).fill(.background.opacity(0.4)))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(Color.primary.opacity(0.08), lineWidth: 1))
+                .padding(.top, 10)
+            }
         }
     }
-    
+
     private let algoColumns = [
         GridItem(.flexible(), spacing: 16),
         GridItem(.flexible(), spacing: 16)
@@ -1751,129 +1454,242 @@ struct SettingsView: View {
         value: Binding<V>, range: ClosedRange<V>, fmt: String, unit: String = "",
         hintLow: String = "", hintHigh: String = ""
     ) -> some View where V.Stride: BinaryFloatingPoint {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 0) {
                 Text(label)
-                    .font(.caption)
-                    .fontWeight(.medium)
+                    .font(.body.weight(.medium))
                 Spacer()
                 let displayValue = Double(value.wrappedValue)
                 Text("\(String(format: fmt, displayValue))\(unit)")
-                    .font(.caption)
+                    .font(.body.weight(.semibold))
                     .monospacedDigit()
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(.secondary)
             }
             Slider(value: value, in: range)
-                .controlSize(.small)
+                .accessibilityLabel(label)
+                .controlSize(.regular)
             if !hintLow.isEmpty || !hintHigh.isEmpty {
                 HStack {
-                    Text(hintLow).font(.caption2).foregroundStyle(.tertiary)
+                    Text(hintLow).font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    Text(hintHigh).font(.caption2).foregroundStyle(.tertiary)
+                    Text(hintHigh).font(.caption).foregroundStyle(.secondary)
                 }
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.03)))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.06), lineWidth: 1))
+        .padding(.vertical, 8)
     }
     
     private func algoSectionHeader(_ title: String, _ icon: String) -> some View {
         HStack(spacing: 6) {
             Image(systemName: icon)
-                .font(.caption)
+                .font(.callout)
                 .foregroundStyle(.secondary)
             Text(title)
-                .font(.caption)
-                .fontWeight(.semibold)
+                .font(.body.weight(.semibold))
                 .foregroundStyle(.secondary)
         }
         .padding(.top, 4)
     }
-    
-    private func resetAlgoDefaults() {
-        settings.silenceThreshold = 0.02
-        settings.pauseWindow = 1.0
-        settings.liveTranscribeInterval = 1.5
-        settings.noiseGate = 0.002
-        settings.targetPeak = 0.7
-        settings.maxGain = 30.0
-        settings.baseGain = 1.5
-        settings.clusteringThreshold = 0.71
-        settings.incrementalClusteringDistance = 0.45
-        settings.clusterMergeDistance = 0.45
-        settings.minDurationOn = 0.3
-        settings.minDurationOff = 0.2
-        settings.embeddingSplitThreshold = 0.40
-        settings.matchingThreshold = 0.63
-        settings.highConfidenceThreshold = 0.655
-        settings.liveMatchingThreshold = 0.58
-        settings.consumerPollInterval = 0.3
-        settings.maxChunkDuration = 20.0
-    }
-    
-    private func applyStrictPreset() {
-        resetAlgoDefaults()
-        // 声纹聚类：更紧，识别更多说话人
-        settings.clusteringThreshold = 0.55
-        settings.incrementalClusteringDistance = 0.35
-        settings.clusterMergeDistance = 0.35
-        settings.matchingThreshold = 0.68
-        settings.highConfidenceThreshold = 0.72
-        settings.liveMatchingThreshold = 0.65
-        // 语音分段：更敏感，捕捉短语句
-        settings.minDurationOn = 0.2
-        settings.minDurationOff = 0.15
-        settings.embeddingSplitThreshold = 0.35
-    }
-
-    private func applyAggressivePreset() {
-        resetAlgoDefaults()
-        // 声纹聚类：更宽松，合并相似说话人
-        settings.clusteringThreshold = 0.85
-        settings.incrementalClusteringDistance = 0.55
-        settings.clusterMergeDistance = 0.55
-        settings.matchingThreshold = 0.45
-        settings.highConfidenceThreshold = 0.50
-        settings.liveMatchingThreshold = 0.48
-        // 语音分段：更宽松，呈现连续语句
-        settings.minDurationOn = 0.4
-        settings.minDurationOff = 0.3
-        settings.embeddingSplitThreshold = 0.50
-    }
-
 }
 
-// MARK: - 可交互按钮（替代 macOS 上 Button 点击区域受限问题，同时保留视觉反馈）
-
-private struct PressableButton<Label: View>: View {
-    let disabled: Bool
-    let action: () -> Void
-    @ViewBuilder let label: () -> Label
-
-    @State private var isPressed = false
+struct BYOKTranscriptionSettings: View {
+    private var settings: SettingsManager { .shared }
 
     var body: some View {
-        label()
-            .opacity(disabled ? 0.5 : (isPressed ? 0.7 : 1.0))
-            .scaleEffect(isPressed ? 0.96 : 1.0)
-            .animation(.easeInOut(duration: 0.1), value: isPressed)
-            .onHover { hovering in
-                if hovering && !disabled {
-                    NSCursor.pointingHand.push()
-                } else {
-                    NSCursor.pop()
+        let selectedModel = TranscriptionEngineCoordinator.shared.selectedCloudTranscriptionModel
+        return VStack(alignment: .leading, spacing: 12) {
+            if let selectedModel {
+                BYOKCredentialEditor(model: selectedModel, purpose: .transcription)
+                    .id(selectedModel.id)
+                    .onAppear {
+                        if settings.cloudTranscriptionModelId != selectedModel.id {
+                            settings.cloudTranscriptionModelId = selectedModel.id
+                        }
+                    }
+            }
+
+            Text(usesEnglishInterface(settings.langSetting)
+                 ? "Your Mac sends audio directly to the endpoint URL you configure."
+                 : "转写时，Mac 会将音频直接发送到您手工填写的接口地址。")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct ModelFieldLabel: View {
+    let title: String
+    @ScaledMetric(relativeTo: .body) private var width = 60.0
+
+    var body: some View {
+        Text(title)
+            .frame(width: width, alignment: .leading)
+            .accessibilityHidden(true)
+    }
+}
+
+/// 转写和纪要各自选择模型，使用同一个模型时复用钥匙串条目。
+struct BYOKCredentialEditor: View {
+    enum Purpose {
+        case transcription
+        case summary
+
+        var testLabel: String {
+            loc(self == .transcription ? "test_audio_transcription" : "summary_test_model")
+        }
+    }
+
+    let model: CloudModel
+    let purpose: Purpose
+
+    @State private var manager = CloudModelManager.shared
+    @State private var inputKey = ""
+    @State private var revealsKey = false
+    @State private var isTesting = false
+    @State private var saveFailed = false
+    @State private var testResult: (success: Bool, message: String)?
+
+    private var savedKey: String { manager.apiKey(for: model.id) }
+    private var isAzureSpeech: Bool { model.audioEndpointType == .azureSpeech }
+    private var keyLabel: String {
+        if isAzureSpeech { return loc("azure_resource_key") }
+        return loc(purpose == .transcription ? "transcription_key_label" : "summary_key_label")
+    }
+
+    private var canTest: Bool { model.hasConfiguredEndpoint && !isTesting && !savedKey.isEmpty && !saveFailed }
+
+    private var keyInput: Binding<String> {
+        Binding(get: { inputKey }, set: { value in
+            inputKey = value
+            testResult = nil
+            saveFailed = !manager.saveApiKey(value, for: model.id)
+        })
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if isAzureSpeech {
+                modelField(loc("azure_resource_url"), placeholder: "https://<resource>.cognitiveservices.azure.com", keyPath: \.apiURL)
+                Text(loc("azure_resource_hint"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if model.isCustomConfigurable {
+                modelField(loc("cloud_model_api_url"), placeholder: "https://…/v1/chat/completions", keyPath: \.apiURL)
+                modelField(loc("cloud_model_id"), placeholder: loc("cloud_model_id_placeholder"), keyPath: \.modelName)
+                if purpose == .transcription {
+                    Text(loc("custom_transcription_hint"))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
             }
-            .onTapGesture {
-                guard !disabled else { return }
-                isPressed = true
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
-                    isPressed = false
+
+            HStack(spacing: 8) {
+                ModelFieldLabel(title: keyLabel)
+                Group {
+                    if revealsKey {
+                        TextField(loc(isAzureSpeech ? "azure_key_placeholder" : "cloud_api_key_placeholder"), text: keyInput)
+                    } else {
+                        SecureField(loc(isAzureSpeech ? "azure_key_placeholder" : "cloud_api_key_placeholder"), text: keyInput)
+                    }
                 }
-                action()
+                .textFieldStyle(.roundedBorder)
+                .font(.system(.callout, design: .monospaced))
+                .frame(maxWidth: 360)
+                .accessibilityLabel(keyLabel)
+                .disabled(isTesting)
+
+                Button {
+                    revealsKey.toggle()
+                } label: {
+                    Image(systemName: revealsKey ? "eye.slash" : "eye")
+                }
+                .help(loc(revealsKey ? "cloud_hide_key" : "cloud_show_key"))
+                .accessibilityLabel(loc(revealsKey ? "cloud_hide_key" : "cloud_show_key"))
+
+                if !savedKey.isEmpty {
+                    Button(loc("cloud_clear_key")) {
+                        if manager.deleteApiKey(for: model.id) {
+                            inputKey = ""
+                            saveFailed = false
+                            testResult = nil
+                        } else {
+                            saveFailed = true
+                        }
+                    }
+                    .disabled(isTesting)
+                }
+
+                Button(purpose.testLabel, action: testModel)
+                    .disabled(!canTest)
+                if isTesting { ProgressView().controlSize(.small) }
             }
+            .controlSize(.regular)
+
+            if saveFailed {
+                Label(loc("cloud_keychain_write_failed"), systemImage: "exclamationmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(.red)
+            } else if !savedKey.isEmpty {
+                Text(loc("cloud_api_key_saved"))
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+
+            if let result = testResult {
+                Label(result.message, systemImage: result.success ? "checkmark.circle" : "exclamationmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(result.success ? Color.green : Color.red)
+            }
+        }
+        .onAppear { inputKey = savedKey }
+        .onChange(of: savedKey) { _, value in
+            if !saveFailed, inputKey.trimmingCharacters(in: .whitespacesAndNewlines) != value {
+                inputKey = value
+                testResult = nil
+            }
+        }
+    }
+
+    private func modelField(_ label: String, placeholder: String, keyPath: WritableKeyPath<CloudModel, String>) -> some View {
+        HStack(spacing: 8) {
+            ModelFieldLabel(title: label)
+            TextField(placeholder, text: Binding(
+                get: { model[keyPath: keyPath] },
+                set: { value in
+                    guard var updated = manager.models.first(where: { $0.id == model.id }) else { return }
+                    updated[keyPath: keyPath] = value.trimmingCharacters(in: .whitespacesAndNewlines)
+                    manager.updateModel(updated)
+                    testResult = nil
+                }
+            ))
+            .textFieldStyle(.roundedBorder)
+            .font(.system(.callout, design: .monospaced))
+            .accessibilityLabel(label)
+            .frame(maxWidth: 360)
+            .disabled(isTesting)
+        }
+    }
+
+    private func testModel() {
+        let key = savedKey
+        guard canTest else { return }
+        isTesting = true
+        testResult = nil
+
+        Task {
+            defer { isTesting = false }
+            switch purpose {
+            case .transcription:
+                testResult = await CloudTranscriptionService.shared.testAudioConnection(model: model, apiKey: key)
+            case .summary:
+                do {
+                    _ = try await CloudLLMService.shared.testConnection(model: model, apiKey: key)
+                    testResult = (true, loc("cloud_test_success"))
+                } catch {
+                    testResult = (false, error.localizedDescription)
+                }
+            }
+        }
     }
 }
